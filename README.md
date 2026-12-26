@@ -70,15 +70,36 @@ keep_out = ["migrations/"]
 Push that folder to a private repo. On your next computer: `repofiles init --from <its address>`.
 
 ```
-~/.repofiles/
-  repos.json                     which repo uses which profile
-  profiles/mine/
-    profile.toml                 the settings
-    agents/*.md                  rules for AI agents
-    files/*                      starter files, such as a workflow
+~/.repofiles/                    your rules, in a Git repo of their own
+├── repos.json                   which repo uses which profile
+└── profiles/
+    └── mine/                    one folder for each profile
+        ├── profile.toml         the settings
+        ├── agents/
+        │   └── house-style.md   rules for AI agents
+        └── files/
+            └── ci.yml           starter files, such as a workflow
 ```
 
+Only `profile.toml` has to be there. `repos.json` appears when you first run `repofiles use`, and `agents/` and `files/` are for when you want them.
+
 [Every setting](docs/settings.md)
+
+## Hooks
+
+When a profile says `git.hooks = true`, as `base` does, `apply` puts three Git hooks in the clone you run it in:
+
+| Hook | When Git runs it | What it checks |
+|---|---|---|
+| `pre-commit` | Before a commit is made | The files about to go in: forbidden files, size, passwords and keys, a merge left half done, and the email you commit with. Then your own commands marked `pre-commit` |
+| `commit-msg` | When the message is written | The message, against your `commits` settings |
+| `pre-push` | Before a push leaves your computer | Protected branches: no deleting, no rewriting, and no direct push if you say so. Branch and tag names. Every new commit. Then your own commands marked `pre-push` |
+
+They live in `.git/hooks`, which Git never pushes. So each clone, on each computer, needs its own `repofiles apply`.
+
+- A hook of your own is left alone. So is a hooks folder that another tool keeps (`core.hooksPath`). `apply` prints the one line to add there: `repofiles hook <name> "$@"`.
+- On a computer without repofiles, the hook says that nothing was checked and lets the commit through.
+- A repo with no profile is never held up.
 
 ## Rules AI agents can't miss
 
@@ -124,7 +145,7 @@ This shows which rules were used and what the result was. It isn't a certificate
 
 ## What it can't do
 
-- Hooks run on your computer, and `git commit --no-verify` skips them. Use the build server or GitHub's rules for anything that matters.
+- It can't force a rule on a change it never sees. Its hooks run only in a clone where someone ran `repofiles apply`. A teammate who hasn't, GitHub's website, and a bot or an agent that writes through GitHub's API (by way of an MCP server, for example) never run them. `git commit --no-verify` skips them even where they are installed. A rule that must hold for every change, such as no rewriting of `main`, review before merging or tests that pass, belongs in GitHub's rules (`repofiles github --apply`) and on the build server (`repofiles pack`).
 - The search for passwords and keys finds common shapes only. For a full scan, use a tool made for it.
 - GitHub settings are for GitHub. The rest works with any Git host.
 - It's new. The tests run on Linux, macOS and Windows. On Windows it needs Git for Windows, and `lock` isn't available there.
