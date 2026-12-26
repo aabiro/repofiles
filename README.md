@@ -125,7 +125,7 @@ This shows which rules were used and what the result was. It isn't a certificate
 - Hooks run on your computer, and `git commit --no-verify` skips them. Use the build server or GitHub's rules for anything that matters.
 - The search for passwords and keys finds common shapes only. For a full scan, use a tool made for it.
 - GitHub settings are for GitHub. The rest works with any Git host.
-- It's new. The tests run on Linux and macOS. Windows is untested: it needs Git for Windows, and `lock` won't work there.
+- It's new. The tests run on Linux, macOS and Windows. Windows needs Git for Windows: your own check commands run in its `sh`, and `lock` isn't there.
 
 ## License
 

@@ -9,6 +9,8 @@ from pathlib import Path
 from repofiles.schema import Mistake
 
 MAC = sys.platform == "darwin"
+WINDOWS = sys.platform == "win32"
+NOT_HERE = "`lock` doesn't work on Windows. Nothing was changed"
 
 
 def _all(root: Path) -> list[Path]:
@@ -27,6 +29,8 @@ def _tool(args: list[str], paths: list[Path], sudo: bool) -> None:
 
 
 def lock(root: Path, hard: bool = False) -> None:
+    if WINDOWS:
+        raise Mistake(NOT_HERE)
     paths = _all(root)
     if hard:
         _tool(["chflags", "schg"] if MAC else ["chattr", "+i"], paths, True)
@@ -38,6 +42,8 @@ def lock(root: Path, hard: bool = False) -> None:
 
 
 def unlock(root: Path, hard: bool = False) -> None:
+    if WINDOWS:
+        raise Mistake(NOT_HERE)
     paths = _all(root)[::-1]
     if hard:
         _tool(["chflags", "noschg"] if MAC else ["chattr", "-i"], paths, True)

@@ -234,10 +234,15 @@ def test_pack_check_and_lock(put, folder, capsys):
     main(["use", "base", "--repo", str(folder)])
     assert main(["pack", "--repo", str(folder)]) == 0
     assert main(["check", "--repo", str(folder), "--pack", str(folder / ".github/repofiles.json"), "--json"]) == 1
-    assert main(["lock"]) == 0
-    if sys.platform != "darwin" and os.geteuid():
-        assert main(["use", "ci", "--repo", str(folder)]) == 2
-    assert main(["unlock"]) == 0 and main(["use", "ci", "--repo", str(folder)]) == 0
+    if sys.platform == "win32":
+        capsys.readouterr()
+        assert main(["lock"]) == 2 and "Windows" in capsys.readouterr().err and main(["unlock"]) == 2
+    else:
+        assert main(["lock"]) == 0
+        if sys.platform != "darwin" and os.geteuid():
+            assert main(["use", "ci", "--repo", str(folder)]) == 2
+        assert main(["unlock"]) == 0
+    assert main(["use", "ci", "--repo", str(folder)]) == 0
     assert main(["check", "--all"]) in (0, 1) and main(["show", "--repo", str(folder)]) == 0 and main(["agents", "--repo", str(folder)]) == 0
     assert main(["diff", "--repo", str(folder)]) == 0
 
