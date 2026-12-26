@@ -1,0 +1,25 @@
+about = "Python projects: Ruff and pytest"
+
+[files]
+ignored = [".venv/x", "__pycache__/x"]
+required = ["pyproject.toml"]
+
+[files.copy]
+".github/workflows/ci.yml" = "ci.yml"
+".github/dependabot.yml" = "dependabot.yml"
+
+[ci]
+workflows = ["ci.yml"]
+
+[checks.lint]
+run = "ruff check . && ruff format --check ."
+when = ["pre-push", "ci"]
+minutes = 5
+
+[checks.test]
+run = "python -m pytest -q"
+when = ["ci"]
+minutes = 15
+
+[agents]
+rules = ["python"]

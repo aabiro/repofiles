@@ -1,0 +1,20 @@
+about = "Add to another profile when a mistake would be serious"
+
+[commits]
+signed = true
+
+[releases]
+signed_tags = true
+
+[github.security]
+secret_scanning = true
+secret_scanning_push_protection = true
+
+[github.actions]
+sha_pinning_required = true
+
+[github.rulesets.main]
+pull_request = true
+approvals = 1
+last_push_approval = true
+signed = true

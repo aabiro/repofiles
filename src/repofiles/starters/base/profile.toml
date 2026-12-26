@@ -1,0 +1,36 @@
+about = "Good habits for any repo"
+
+[git]
+default_branch = "main"
+hooks = true
+
+[git.config]
+"pull.rebase" = "true"
+"push.autoSetupRemote" = "true"
+"fetch.prune" = "true"
+"rebase.autoStash" = "true"
+
+[branches]
+protected = ["main"]
+direct_push = true
+force_push = false
+
+[commits]
+subject_max = 72
+no_final_period = true
+forbid = ['(?i)^wip\b']
+
+[files]
+required = ["README.md", ".gitignore"]
+forbidden = [".env", ".env.local", "*.pem", "*.p12", "id_rsa", "id_ed25519", ".DS_Store", "Thumbs.db", "node_modules/", "__pycache__/", "*.log"]
+ignored = [".env"]
+max_mb = 5
+line_endings = "lf"
+final_newline = true
+
+[files.copy]
+".editorconfig" = "editorconfig"
+".gitattributes" = "gitattributes"
+
+[secrets]
+scan = true

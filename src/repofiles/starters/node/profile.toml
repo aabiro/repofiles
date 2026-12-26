@@ -1,0 +1,33 @@
+about = "JavaScript and TypeScript projects with npm"
+
+[files]
+ignored = ["node_modules/x"]
+required = ["package.json"]
+
+[files.copy]
+".github/workflows/ci.yml" = "ci.yml"
+".github/dependabot.yml" = "dependabot.yml"
+
+[deps]
+lockfile = true
+
+[ci]
+workflows = ["ci.yml"]
+
+[checks.lint]
+run = "npm run lint --if-present"
+when = ["pre-push", "ci"]
+minutes = 5
+
+[checks.test]
+run = "npm test --if-present"
+when = ["ci"]
+minutes = 15
+
+[checks.build]
+run = "npm run build --if-present"
+when = ["ci"]
+minutes = 15
+
+[agents]
+rules = ["node"]

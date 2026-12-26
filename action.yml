@@ -1,0 +1,24 @@
+name: repofiles check
+description: Check a repo against the rules packed in it
+inputs:
+  pack:
+    description: The file that `repofiles pack` wrote
+    default: .github/repofiles.json
+  run:
+    description: Also run the commands meant for a build server
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACK: ${{ inputs.pack }}
+        RUN: ${{ inputs.run }}
+        PYTHONPATH: ${{ github.action_path }}/src
+      run: |
+        python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || { echo "This needs Python 3.11 or newer"; exit 1; }
+        if [ "$RUN" = true ]; then
+          python3 -m repofiles check --pack "$PACK" --run --ci
+        else
+          python3 -m repofiles check --pack "$PACK"
+        fi

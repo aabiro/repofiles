@@ -1,0 +1,20 @@
+about = "One person. Fast, but hard to lose work"
+extends = ["base", "agents", "ci"]
+
+[github.repo]
+delete_branch_on_merge = true
+allow_squash_merge = true
+allow_merge_commit = false
+allow_rebase_merge = true
+allow_auto_merge = true
+squash_merge_commit_title = "PR_TITLE"
+squash_merge_commit_message = "PR_BODY"
+
+[github.security]
+dependabot_alerts = true
+dependabot_fixes = true
+
+[github.rulesets.main]
+match = ["default"]
+block_force_push = true
+block_delete = true

@@ -1,0 +1,44 @@
+about = "Several people. Changes go through review"
+extends = ["base", "conventional", "agents", "ci"]
+
+[branches]
+direct_push = false
+
+[files]
+required = [".github/CODEOWNERS|CODEOWNERS|docs/CODEOWNERS", ".github/pull_request_template.md"]
+
+[files.copy]
+".github/pull_request_template.md" = "pull_request_template.md"
+
+[github.repo]
+delete_branch_on_merge = true
+allow_squash_merge = true
+allow_merge_commit = false
+allow_rebase_merge = false
+allow_auto_merge = true
+allow_update_branch = true
+squash_merge_commit_title = "PR_TITLE"
+squash_merge_commit_message = "PR_BODY"
+
+[github.security]
+dependabot_alerts = true
+dependabot_fixes = true
+
+[github.rulesets.main]
+match = ["default"]
+pull_request = true
+approvals = 1
+code_owners = true
+fresh_approvals = true
+threads_resolved = true
+merge_methods = ["squash"]
+linear = true
+block_force_push = true
+block_delete = true
+
+[github.rulesets.releases]
+target = "tag"
+match = ["v*"]
+block_update = true
+block_delete = true
+admins_bypass = true

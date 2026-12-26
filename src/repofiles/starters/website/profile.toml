@@ -1,0 +1,7 @@
+about = "Websites: works for everyone, loads fast, leaks nothing"
+
+[files]
+max_mb = 2
+
+[agents]
+rules = ["website"]

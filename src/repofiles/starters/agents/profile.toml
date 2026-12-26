@@ -1,0 +1,17 @@
+about = "One set of rules every AI coding agent reads"
+
+[files]
+required = ["AGENTS.md"]
+
+[files.copy]
+"docs/agents/architecture.md" = "architecture.md"
+"docs/agents/decisions.md" = "decisions.md"
+"docs/agents/gotchas.md" = "gotchas.md"
+
+[agents]
+write = true
+claude = true
+max_words = 1500
+read_first = ["docs/agents/architecture.md", "docs/agents/decisions.md", "docs/agents/gotchas.md"]
+rules = ["working", "safety", "finishing"]
+keep_out = [".github/workflows/", ".github/repofiles.json", "LICENSE", "*.lock"]

@@ -1,0 +1,48 @@
+about = "Public repos that strangers can use and help with"
+extends = ["base", "agents", "ci"]
+
+[files]
+required = ["LICENSE|LICENSE.md|LICENSE.txt|COPYING", "CONTRIBUTING.md|.github/CONTRIBUTING.md", "SECURITY.md|.github/SECURITY.md", "CODE_OF_CONDUCT.md|.github/CODE_OF_CONDUCT.md"]
+
+[files.copy]
+"CONTRIBUTING.md" = "CONTRIBUTING.md"
+"SECURITY.md" = "SECURITY.md"
+".github/ISSUE_TEMPLATE/bug.yml" = "bug.yml"
+".github/ISSUE_TEMPLATE/idea.yml" = "idea.yml"
+
+[readme]
+sections = ["Install|Getting started|Quick start", "License|Licence"]
+
+[releases]
+tag = '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$'
+changelog = true
+
+[github.repo]
+has_issues = true
+has_wiki = false
+delete_branch_on_merge = true
+allow_merge_commit = false
+
+[github.security]
+secret_scanning = true
+secret_scanning_push_protection = true
+dependabot_alerts = true
+dependabot_fixes = true
+private_vulnerability_reporting = true
+
+[github.labels]
+"good first issue" = { color = "7057ff", about = "A good place to start" }
+"help wanted" = { color = "008672", about = "Help is welcome" }
+"needs info" = { color = "fbca04", about = "Waiting for an answer" }
+
+[github.rulesets.main]
+match = ["default"]
+block_force_push = true
+block_delete = true
+
+[github.rulesets.releases]
+target = "tag"
+match = ["v*"]
+block_update = true
+block_delete = true
+admins_bypass = true

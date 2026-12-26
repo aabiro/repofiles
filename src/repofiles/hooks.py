@@ -1,0 +1,98 @@
+"""What runs when you commit and push."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+from repofiles.check import as_text, commands, commit_faults, matches, message_faults, run_command, secrets_in
+from repofiles.profile import Profile
+from repofiles.repo import Repo
+
+HOOKS = ("commit-msg", "pre-commit", "pre-push")
+MARK = "# Written by repofiles."
+NONE = re.compile(r"0+\Z")
+
+
+def script(hook: str) -> str:
+    py = sys.executable.replace("'", "'\\''")
+    return f"""#!/bin/sh
+{MARK} Change it in your profile, not here.
+if [ -x '{py}' ] && '{py}' -c 'import repofiles' 2>/dev/null; then
+  exec '{py}' -m repofiles hook {hook} "$@"
+elif command -v repofiles >/dev/null 2>&1; then
+  exec repofiles hook {hook} "$@"
+fi
+echo "repofiles isn't installed here, so nothing was checked." >&2
+"""
+
+
+def commit_msg(p: Profile, repo: Repo, file: str) -> list[str]:
+    text = Path(file).read_text("utf-8", "replace")
+    return message_faults(p, text.split("# ------------------------ >8 ------------------------")[0])
+
+
+def pre_commit(p: Profile, repo: Repo) -> list[str]:
+    """Looks at what is about to be committed, which can differ from the file on disk."""
+    out = []
+    staged = [f for f in repo.git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z").split("\0") if f]
+    for f in staged:
+        if any(matches(f, n) for n in p.get("files.forbidden", [])):
+            out.append(f"{f} shouldn't be committed")
+        size = repo.git("cat-file", "-s", f":{f}", ok=(0, 128)).strip()
+        if not size:
+            continue  # a submodule
+        if p.get("files.max_mb") and int(size) > p.get("files.max_mb") * 1_000_000:
+            out.append(f"{f} is over {p.get('files.max_mb')} MB")
+            continue
+        text = as_text(repo.raw("cat-file", "blob", f":{f}"))
+        if text is None:
+            continue
+        if p.get("secrets.scan"):
+            out += [f"{f}:{n} looks like {what}" for n, what in secrets_in(text, p.get("secrets.allow", []))]
+        if re.search(r"(?m)^<{7} ", text) and re.search(r"(?m)^>{7} ", text):
+            out.append(f"{f} has a merge left half done")
+    email = p.get("commits.email")
+    if email and not re.search(email, repo.git("config", "user.email", ok=(0, 1)).strip()):
+        out.append("Your email here isn't one this repo allows. Set it with: git config user.email")
+    return out
+
+
+def pre_push(p: Profile, repo: Repo, lines: str) -> list[str]:
+    out: list[str] = []
+    guarded = p.get("branches.protected", [])
+    for line in lines.splitlines():
+        _, new, ref, old = line.split()
+        gone, fresh = bool(NONE.match(new)), bool(NONE.match(old))
+        if ref.startswith("refs/tags/"):
+            tag, want = ref.removeprefix("refs/tags/"), p.get("releases.tag")
+            if want and not gone and re.match(r"v?\d", tag) and not re.search(want, tag):
+                out.append(f"The tag {tag} doesn't look like {want}")
+            continue
+        branch = ref.removeprefix("refs/heads/")
+        if any(matches(branch, g) for g in guarded):
+            if gone:
+                out.append(f"{branch} is protected, so it can't be deleted")
+                continue
+            if not fresh and not repo.says("merge-base", "--is-ancestor", old, new) and not p.get("branches.force_push", False):
+                out.append(f"This would rewrite {branch}. Pull first, or push to a new branch")
+            elif not fresh and not p.get("branches.direct_push", True):
+                out.append(f"{branch} is protected. Push a branch and open a pull request")
+        elif not gone and p.get("branches.name") and not re.search(p.get("branches.name"), branch):
+            out.append(f"The branch {branch} doesn't look like {p.get('branches.name')}")
+        if gone:
+            continue
+        known = ["--not", "--remotes"] if fresh or not repo.says("cat-file", "-e", old) else [f"^{old}"]
+        for sha in repo.git("rev-list", "--no-merges", "--max-count=200", new, *known).split():
+            out += [f"{sha[:7]}: {fault}" for fault in commit_faults(p, repo, sha)]
+    return list(dict.fromkeys(out))
+
+
+def hook(p: Profile, repo: Repo, name: str, args: list[str], stdin: str = "") -> list[str]:
+    if name == "commit-msg":
+        return commit_msg(p, repo, args[0])
+    out = pre_commit(p, repo) if name == "pre-commit" else pre_push(p, repo, stdin)
+    if not out:
+        out = [f"{r.name}: {r.said}" for n, c in commands(p, name).items() if (r := run_command(repo, n, c)).state == "fail"]
+    return out

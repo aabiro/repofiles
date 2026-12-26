@@ -1,0 +1,177 @@
+{
+  "fingerprint": "fa1272e50b591dab873c5e10c7be370f1c45062eeba5d1b38e796e1d248aca23",
+  "profiles": [
+    "open-source",
+    "conventional",
+    "python"
+  ],
+  "repofiles_pack": 1,
+  "settings": {
+    "about": "Python projects: Ruff and pytest",
+    "agents.claude": true,
+    "agents.keep_out": [
+      ".github/workflows/",
+      ".github/repofiles.json",
+      "LICENSE",
+      "*.lock"
+    ],
+    "agents.max_words": 1500,
+    "agents.read_first": [
+      "docs/agents/architecture.md",
+      "docs/agents/decisions.md",
+      "docs/agents/gotchas.md"
+    ],
+    "agents.rules": [
+      "working",
+      "safety",
+      "finishing",
+      "python"
+    ],
+    "agents.write": true,
+    "branches.direct_push": true,
+    "branches.force_push": false,
+    "branches.name": "^(feat|fix|docs|refactor|perf|test|build|ci|chore|release|hotfix)/[a-z0-9][a-z0-9._-]*$",
+    "branches.protected": [
+      "main"
+    ],
+    "checks": {
+      "lint": {
+        "minutes": 5,
+        "run": "ruff check . && ruff format --check .",
+        "when": [
+          "pre-push",
+          "ci"
+        ]
+      },
+      "test": {
+        "minutes": 15,
+        "run": "python -m pytest -q",
+        "when": [
+          "ci"
+        ]
+      }
+    },
+    "ci.no_pull_request_target": true,
+    "ci.permissions": true,
+    "ci.pinned_actions": true,
+    "ci.timeouts": true,
+    "ci.workflows": [
+      "ci.yml"
+    ],
+    "commits.forbid": [
+      "(?i)^wip\\b"
+    ],
+    "commits.no_final_period": true,
+    "commits.style": "conventional",
+    "commits.subject_max": 72,
+    "commits.types": [
+      "feat",
+      "fix",
+      "docs",
+      "refactor",
+      "perf",
+      "test",
+      "build",
+      "ci",
+      "chore",
+      "style",
+      "revert"
+    ],
+    "deps.updates": true,
+    "files.final_newline": true,
+    "files.forbidden": [
+      ".env",
+      ".env.local",
+      "*.pem",
+      "*.p12",
+      "id_rsa",
+      "id_ed25519",
+      ".DS_Store",
+      "Thumbs.db",
+      "node_modules/",
+      "__pycache__/",
+      "*.log"
+    ],
+    "files.ignored": [
+      ".env",
+      ".venv/x",
+      "__pycache__/x"
+    ],
+    "files.line_endings": "lf",
+    "files.max_mb": 5,
+    "files.required": [
+      "README.md",
+      ".gitignore",
+      "AGENTS.md",
+      "LICENSE|LICENSE.md|LICENSE.txt|COPYING",
+      "CONTRIBUTING.md|.github/CONTRIBUTING.md",
+      "SECURITY.md|.github/SECURITY.md",
+      "CODE_OF_CONDUCT.md|.github/CODE_OF_CONDUCT.md",
+      "pyproject.toml"
+    ],
+    "git.config": {
+      "fetch.prune": "true",
+      "pull.rebase": "true",
+      "push.autoSetupRemote": "true",
+      "rebase.autoStash": "true"
+    },
+    "git.default_branch": "main",
+    "git.hooks": true,
+    "github.actions": {
+      "can_approve_pull_request_reviews": false,
+      "default_workflow_permissions": "read"
+    },
+    "github.labels": {
+      "good first issue": {
+        "about": "A good place to start",
+        "color": "7057ff"
+      },
+      "help wanted": {
+        "about": "Help is welcome",
+        "color": "008672"
+      },
+      "needs info": {
+        "about": "Waiting for an answer",
+        "color": "fbca04"
+      }
+    },
+    "github.repo": {
+      "allow_merge_commit": false,
+      "delete_branch_on_merge": true,
+      "has_issues": true,
+      "has_wiki": false
+    },
+    "github.rulesets": {
+      "main": {
+        "block_delete": true,
+        "block_force_push": true,
+        "match": [
+          "default"
+        ]
+      },
+      "releases": {
+        "admins_bypass": true,
+        "block_delete": true,
+        "block_update": true,
+        "match": [
+          "v*"
+        ],
+        "target": "tag"
+      }
+    },
+    "github.security": {
+      "dependabot_alerts": true,
+      "dependabot_fixes": true,
+      "private_vulnerability_reporting": true,
+      "secret_scanning": true,
+      "secret_scanning_push_protection": true
+    },
+    "readme.sections": [
+      "Install|Getting started|Quick start",
+      "License|Licence"
+    ],
+    "releases.changelog": true,
+    "releases.tag": "^v\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+    "secrets.scan": true
+  }
+}
