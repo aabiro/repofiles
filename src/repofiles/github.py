@@ -16,6 +16,7 @@ from repofiles.schema import Mistake
 Api = Callable[[str, str, Any], tuple[int, Any]]
 OURS = "repofiles: "
 ADMIN = 5  # GitHub's number for the repository admin role
+UPDATE = {"parameters": {"update_allows_fetch_and_merge": False}}  # what an update rule is when nothing else was said
 
 
 def gh(method: str, path: str, body: Any = None) -> tuple[int, Any]:
@@ -62,7 +63,7 @@ def ruleset(name: str, r: dict[str, Any], default: str) -> dict[str, Any]:
         ("signed", "required_signatures"),
     ):
         if r.get(key):
-            rules.append({"type": kind} | ({"parameters": {"update_allows_fetch_and_merge": False}} if kind == "update" else {}))
+            rules.append({"type": kind} | (UPDATE if kind == "update" else {}))
     if r.get("pull_request") or r.get("approvals"):
         want: dict[str, Any] = {
             "required_approving_review_count": int(r.get("approvals", 0)),
@@ -189,6 +190,9 @@ def plan(p: Profile, slug: str, api: Api = gh) -> tuple[list[Change], list[str]]
                 code, was = api("GET", path, None)
                 if code == 200 and isinstance(was, dict) and "bypass_actors" not in was:
                     was = was | {"bypass_actors": body["bypass_actors"]}  # shown only to admins
+                if code == 200 and isinstance(was, dict) and isinstance(was.get("rules"), list):
+                    # GitHub sends a tag's update rule back without its parameters. That isn't a difference
+                    was = was | {"rules": [UPDATE | r if isinstance(r, dict) and r.get("type") == "update" else r for r in was["rules"]]}
                 if code != 200 or not same(body, was):
                     out.append(Change(f"Ruleset: update {name} ({_tell(body)})", "PUT", path, body))
     return out, notes

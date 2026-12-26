@@ -69,15 +69,22 @@ class Pretend:
             if self.free:
                 return 403, {"message": "Upgrade"}
             if method == "POST":
-                self.rules[len(self.rules) + 1] = body | {"source": "me/site"}
+                self.rules[len(self.rules) + 1] = kept(body) | {"source": "me/site"}
                 return 201, {}
             return 200, [{"id": i, "name": r["name"]} for i, r in self.rules.items()]
         if at.startswith("rulesets/"):
             i = int(at.split("/")[1])
             if method == "PUT":
-                self.rules[i] = body
+                self.rules[i] = kept(body)
             return 200, self.rules[i]
         raise AssertionError(path)
+
+
+def kept(body):
+    """Real GitHub sends a tag rule back without the parameters of its update rule."""
+    if body["target"] != "tag":
+        return body
+    return body | {"rules": [{k: v for k, v in r.items() if (r["type"], k) != ("update", "parameters")} for r in body["rules"]]}
 
 
 @pytest.mark.parametrize("names", [["solo"], ["team"], ["open-source"], ["team", "strict"]])
