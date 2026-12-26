@@ -191,7 +191,7 @@ def plan(p: Profile, slug: str, api: Api = gh) -> tuple[list[Change], list[str]]
                 if code == 200 and isinstance(was, dict) and "bypass_actors" not in was:
                     was = was | {"bypass_actors": body["bypass_actors"]}  # shown only to admins
                 if code == 200 and isinstance(was, dict) and isinstance(was.get("rules"), list):
-                    # GitHub sends a tag's update rule back without its parameters. That isn't a difference
+                    # GitHub sends an update rule back without its parameters, for branches and tags alike. That isn't a difference
                     was = was | {"rules": [UPDATE | r if isinstance(r, dict) and r.get("type") == "update" else r for r in was["rules"]]}
                 if code != 200 or not same(body, was):
                     out.append(Change(f"Ruleset: update {name} ({_tell(body)})", "PUT", path, body))

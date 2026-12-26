@@ -81,9 +81,7 @@ class Pretend:
 
 
 def kept(body):
-    """Real GitHub sends a tag rule back without the parameters of its update rule."""
-    if body["target"] != "tag":
-        return body
+    """Real GitHub sends an update rule back without its parameters, for branches and tags alike."""
     return body | {"rules": [{k: v for k, v in r.items() if (r["type"], k) != ("update", "parameters")} for r in body["rules"]]}
 
 
@@ -95,6 +93,12 @@ def test_once_applied_there_is_nothing_left(names):
     assert carry_out(changes, hub) == []
     assert plan(p, "me/site", hub) == ([], [])
     assert "theirs" in [x["name"] for x in hub.labels] and "DELETE" not in [m for m, _ in hub.calls]
+
+
+def test_a_branch_that_blocks_updates_settles_too(profile_of):
+    hub, p = Pretend(), profile_of('[github.rulesets.frozen]\nmatch = ["frozen/*"]\nblock_update = true')
+    changes, _ = plan(p, "me/site", hub)
+    assert carry_out(changes, hub) == [] and plan(p, "me/site", hub) == ([], [])
 
 
 def test_what_is_there_already_is_kept(profile_of):
