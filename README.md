@@ -1,5 +1,7 @@
 # repofiles
 
+![repofiles: dotfiles, but for your repos](https://raw.githubusercontent.com/aabiro/repofiles/main/.github/assets/og.png)
+
 **Dotfiles set up your computer. Repofiles set up your repos, and tell your AI agents the rules.**
 
 Write down once how you like a repo to be: Git settings, commit messages, branches, code checks, GitHub settings, and the rules AI agents follow. Keep it in `~/.repofiles`. Use it everywhere.
