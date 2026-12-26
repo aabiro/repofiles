@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- Windows joins Linux and macOS: the tests run on all three.
+- On Windows, your own check commands run in the `sh` that comes with Git for Windows, as Git's hooks do.
+- A half-done merge is seen in a file with Windows line endings.
+- A version tag publishes the release by itself, to PyPI and to GitHub.
+
 ## 0.1.1
 
 - It is on PyPI now: `uv tool install repofiles`.

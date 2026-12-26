@@ -38,7 +38,7 @@ def put(folder):
         for name, text in files.items():
             p = folder / name
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(text) if isinstance(text, bytes) else p.write_text(text)
+            p.write_bytes(text) if isinstance(text, bytes) else p.write_text(text, newline="\n")
         git(folder, "add", "-Af")
         if message:
             git(folder, "commit", "-qm", message)

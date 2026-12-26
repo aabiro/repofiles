@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import fnmatch
+import functools
+import os
 import re
+import shutil
 import subprocess
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -258,7 +261,7 @@ def _newline(p, repo, files):
 
 @rule("files.conflicts")
 def _conflicts(p, repo, files):
-    return verdict([f for f in files if re.search(r"(?m)^<{7} .*\n(?:.*\n)*?={7}\n(?:.*\n)*?>{7} ", read(repo, f))], "A merge was left half done")
+    return verdict([f for f in files if re.search(r"(?m)^<{7} .*\n(?:.*\n)*?={7}\r?\n(?:.*\n)*?>{7} ", read(repo, f))], "A merge was left half done")
 
 
 @rule("readme.sections")
@@ -416,12 +419,24 @@ def _signed_tags(p, repo, files):
     return ("ok", "") if _signed(repo, "tag", tags[0]) else ("fail", f"{tags[0]} isn't signed (git tag -s)")
 
 
+@functools.cache
+def windows_sh() -> str:
+    """The `sh` that comes with Git for Windows. Your commands run in it there, as Git's hooks do, so one profile means the same on every computer."""
+    if found := shutil.which("sh"):
+        return found
+    git = subprocess.run(["git", "--exec-path"], capture_output=True, text=True).stdout.strip()
+    return next((str(up / at) for up in Path(git).parents for at in ("bin/sh.exe", "usr/bin/sh.exe") if (up / at).is_file()), "") if git else ""
+
+
 def run_command(repo: Repo, name: str, c: dict) -> Result:
     folder = (repo.root / c.get("folder", ".")).resolve()
     if not folder.is_relative_to(repo.root.resolve()) or not folder.is_dir():
         return Result(f"checks.{name}", "fail", f"No folder {c.get('folder')}")
+    if os.name == "nt" and not windows_sh():
+        return Result(f"checks.{name}", "fail", "Can't find `sh`, which runs your commands on Windows. It comes with Git for Windows")
+    how: dict = {"args": [windows_sh(), "-c", c["run"]]} if os.name == "nt" else {"args": c["run"], "shell": True}
     try:
-        r = subprocess.run(c["run"], shell=True, cwd=folder, capture_output=True, text=True, errors="replace", timeout=60 * c.get("minutes", 10))
+        r = subprocess.run(**how, cwd=folder, capture_output=True, text=True, errors="replace", timeout=60 * c.get("minutes", 10))
     except subprocess.TimeoutExpired:
         return Result(f"checks.{name}", "fail", f"Took longer than {c.get('minutes', 10)} minutes")
     tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])

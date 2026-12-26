@@ -146,6 +146,13 @@ def test_a_half_done_merge_is_seen(put):
     assert states(load(["base"]), repo)["files.conflicts"] == "fail"
 
 
+def test_a_half_done_merge_is_seen_with_windows_line_endings(put):
+    repo = put({"a.txt": b"<<<<<<< HEAD\r\na\r\n=======\r\nb\r\n>>>>>>> x\r\n", "b.txt": b"=======\r\nonly a line of signs\r\n"})
+    assert states(load(["base"]), repo)["files.conflicts"] == "fail"
+    found = said(load(["base"]), repo, "files.conflicts")
+    assert "a.txt" in found and "b.txt" not in found
+
+
 def test_commands_run_only_when_asked(put, folder, profile_of):
     p = profile_of(
         '[checks.good]\nrun = "echo hi > ran"\n[checks.bad]\nrun = "echo oops; exit 3"\nwhen = ["pre-push"]\n[checks.slow]\nrun = "sleep 5"\nminutes = 0.01\n[checks.away]\nrun = "true"\nfolder = ".."'
