@@ -4,15 +4,15 @@
 
 Write down once how you like a repo to be: Git settings, commit messages, branches, code checks, GitHub settings, and the rules AI agents follow. Keep it in `~/.repofiles`. Use it everywhere.
 
-![A check finds a leaked key and missing setup, apply fixes the setup, and the next commit with a key in it is stopped](docs/demo.gif)
+![A check finds a leaked key and missing setup, apply fixes the setup, and the next commit with a key in it is stopped](https://raw.githubusercontent.com/aabiro/repofiles/main/docs/demo.gif)
 
 ## Install
 
 ```bash
-uv tool install git+https://github.com/aabiro/repofiles
+uv tool install repofiles
 ```
 
-Or `pipx install git+https://github.com/aabiro/repofiles`. It needs Python 3.11 and Git, and nothing else.
+Or `pipx install repofiles`. It needs Python 3.11 and Git, and nothing else.
 
 ## Try it
 
