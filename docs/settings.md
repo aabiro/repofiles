@@ -85,7 +85,7 @@ Tables add up when profiles are put together, lists get longer, and for everythi
 | `agents.write` | yes/no | Keep a block of rules in AGENTS.md | apply |
 | `agents.claude` | yes/no | Keep a CLAUDE.md that points to AGENTS.md | apply |
 | `agents.read_first` | list | Pages an agent reads before it starts | check, agents |
-| `agents.keep_out` | list | Files an agent must not change without asking | agents |
+| `agents.keep_out` | list | Paths to ask about in AGENTS.md and block with opt-in Copilot hooks | agents, apply, check |
 | `agents.max_words` | number | Longest AGENTS.md, in words | check |
 
 ## Copilot
@@ -94,7 +94,6 @@ Tables add up when profiles are put together, lists get longer, and for everythi
 |---|---|---|---|
 | `copilot.generate_hooks` | yes/no | Generate [Copilot agent hooks](copilot.md) in .github/hooks (off by default) | apply, check |
 | `copilot.deny` | list | Exact tool names to deny before use | apply, check |
-| `copilot.protected` | list | Repo paths and globs to protect from direct edits | apply, check |
 | `copilot.after_edit` | list | Feedback after edits (python-syntax, trailing-whitespace) | apply, check |
 
 ## CI

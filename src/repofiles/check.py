@@ -316,10 +316,14 @@ def _block(p, repo, files):
 @rule("copilot.generate_hooks")
 def _copilot(p, repo, files):
     from repofiles.apply import COPILOT_CONFIG, copilot_files
+    from repofiles.schema import Mistake
 
     if p.get("copilot.generate_hooks") is False and (repo.root / COPILOT_CONFIG).exists():
         return ("fail", f"Review and remove {COPILOT_CONFIG} to disable existing Copilot hooks")
-    expected = copilot_files(p)
+    try:
+        expected = copilot_files(p)
+    except Mistake as error:
+        return ("fail", str(error))
     if not expected:
         return None
     bad = [name for name, text in expected.items() if name not in files or read(repo, name).replace("\r\n", "\n") != text]
