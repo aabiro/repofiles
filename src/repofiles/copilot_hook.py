@@ -1,6 +1,5 @@
 """Standalone Copilot command hook. Copied to .github/hooks by repofiles."""
 
-import ast
 import fnmatch
 import json
 import os
@@ -13,8 +12,11 @@ LIMIT = 1_048_576
 
 def matches(path: str, pattern: str) -> bool:
     """Match a name anywhere, a path from the top, or a directory and its contents."""
+    path, pattern = path.casefold(), pattern.casefold()
     if pattern.endswith("/"):
-        return f"/{pattern}" in f"/{path}/"
+        # Compare complete components so build*/ matches build-x/ but not rebuild-x/.
+        parts, wanted = path.split("/"), pattern[:-1].split("/")
+        return any(all(fnmatch.fnmatchcase(parts[start + i], glob) for i, glob in enumerate(wanted)) for start in range(len(parts) - len(wanted) + 1))
     return fnmatch.fnmatchcase(path, pattern) or ("/" not in pattern and fnmatch.fnmatchcase(path.rsplit("/", 1)[-1], pattern))
 
 
@@ -57,6 +59,8 @@ def targets(event: dict, root: Path) -> list[tuple[Path, Path]]:
     else:
         if not isinstance(args, dict):
             raise ValueError
+        if event["toolName"] == "str_replace_editor" and args.get("command") == "view":
+            return []
         names = [args[k] for k in ("path", "file_path", "filePath") if k in args]
         if len(names) != 1 or not isinstance(names[0], str) or not names[0]:
             raise ValueError
@@ -78,7 +82,9 @@ def feedback(path: Path, checks: list[str]) -> dict:
     notes = []
     if "python-syntax" in checks and path.suffix == ".py":
         try:
-            ast.parse(data.decode("utf-8-sig"))
+            compile(data.decode("utf-8-sig"), "<edit>", "exec", dont_inherit=True)
+        except UnicodeDecodeError:
+            pass  # Still check whitespace and any remaining patch targets.
         except SyntaxError as err:
             notes.append(f"Check Python syntax on line {err.lineno}.")
     if "trailing-whitespace" in checks:
