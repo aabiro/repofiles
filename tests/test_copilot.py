@@ -246,3 +246,56 @@ def test_patch_feedback(patch_repo):
 def test_patch_symlink(patch_repo):
     (patch_repo / "alias").symlink_to("LICENSE")
     assert run_hook(patch_repo, "pre", "apply_patch", patch("*** Delete File: alias"))["permissionDecision"] == "deny"
+
+
+def test_directory_globs_and_case(put, profile_of):
+    repo = put({"LICENSE": "fixture\n"})
+    p = profile_of('[agents]\nkeep_out = ["LICENSE", ".github/workflows/", "build*/", "vendor/*/"]\n[copilot]\ngenerate_hooks = true')
+    for step in Setup(p, repo).steps():
+        step.do()
+    for path in ["license", ".GitHub/Workflows/ci.yml", "src/Build-cache/main.py", "vendor/pkg/main.py"]:
+        assert run_hook(repo.root, "pre", "edit", {"path": path})["permissionDecision"] == "deny"
+        assert run_hook(repo.root, "pre", "apply_patch", patch(f"*** Delete File: {path}"))["permissionDecision"] == "deny"
+    for path in ["src/rebuild-cache/main.py", "myvendor/pkg/main.py", "LICENSE.txt"]:
+        assert not run_hook(repo.root, "pre", "edit", {"path": path})
+
+
+def test_view_is_not_an_edit(installed, profile_of):
+    repo, _ = installed
+    (repo.root / "LICENSE").write_bytes(b"fixture  \n")
+    args = json.dumps({"command": "view", "path": "LICENSE"})
+    for phase in ["pre", "post"]:
+        assert not run_hook(repo.root, phase, "str_replace_editor", args)
+    assert run_hook(repo.root, "pre", "str_replace_editor", {"path": "LICENSE", "command": "replace"})["permissionDecision"] == "deny"
+    p = profile_of(PROFILE.replace('"bash"', '"str_replace_editor"'))
+    for step in Setup(p, repo).steps():
+        step.do()
+    assert run_hook(repo.root, "pre", "str_replace_editor", args)["permissionDecision"] == "deny"
+
+
+def test_invalid_hooks_are_a_check_result(put, profile_of, capsys):
+    from repofiles.cli import main
+
+    repo = put({"README.md": "# Project\n"})
+    profile_of('[copilot]\ngenerate_hooks = true\n[ci]\nworkflows = ["ci.yml"]')
+    assert main(["check", "--repo", str(repo.root), "--profile", "mine", "--json"]) == 1
+    results = {r["name"]: r for r in json.loads(capsys.readouterr().out)}
+    assert results["copilot.generate_hooks"]["state"] == "fail"
+    assert "agents.keep_out" in results["copilot.generate_hooks"]["said"]
+    assert results["ci.workflows"]["state"] == "fail"
+
+
+@pytest.mark.parametrize("source", ["return", "break", "nonlocal name"])
+def test_invalid_module_statement(patch_repo, source):
+    (patch_repo / "demo.py").write_text(source)
+    assert run_hook(patch_repo, "post", "edit", {"path": "demo.py"}) == {"additionalContext": "Check Python syntax on line 1."}
+
+
+def test_non_utf8_still_checks_whitespace_and_next_target(patch_repo):
+    path = patch_repo / "legacy.py"
+    path.write_bytes(b"# \xff  \n")
+    assert run_hook(patch_repo, "post", "edit", {"path": "legacy.py"}) == {"additionalContext": "Remove trailing whitespace on line 1."}
+    path.write_bytes(b"# \xff\n")
+    (patch_repo / "demo.py").write_text("return\n")
+    edits = patch("*** Update File: legacy.py\n@@\n-a\n+b\n*** Update File: demo.py\n@@\n-x\n+return")
+    assert run_hook(patch_repo, "post", "apply_patch", edits) == {"additionalContext": "Patch target 2. Check Python syntax on line 1."}
