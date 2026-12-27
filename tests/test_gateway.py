@@ -467,6 +467,21 @@ def test_switched_off_it_takes_away_only_its_own(put, profile_of, program):
 
 
 @EACH
+def test_a_copy_that_is_kept_is_never_written_over(put, profile_of, program, monkeypatch):
+    """The folder of kept copies is named by the second. Switched on and off again within one second, both copies must be there
+    afterwards: the owner's file as it was, and the file with the entry in it."""
+    where, mine = gateway.PROGRAMS[program], as_written(theirs(program), indent=4)
+    repo = put({where.file: mine})
+    monkeypatch.setattr("repofiles.apply.time.strftime", lambda *_: "2026-12-27-140802")
+    do(profile_for(profile_of, program), repo)
+    with_it = (repo.root / where.file).read_bytes()
+    do(profile_for(profile_of, program, write="false"), repo)
+    before, name = repo.common / "repofiles" / "before", where.file.replace("/", "__")
+    assert (before / "2026-12-27-140802" / name).read_bytes() == mine and (before / "2026-12-27-140802-2" / name).read_bytes() == with_it
+    assert (repo.root / where.file).read_bytes() == as_written(theirs(program))
+
+
+@EACH
 def test_a_file_it_made_goes_again_when_nothing_else_is_in_it(put, profile_of, program):
     repo, where = put({"README.md": "# Project\n"}), gateway.PROGRAMS[program]
     do(profile_for(profile_of, program), repo)

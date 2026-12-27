@@ -127,7 +127,11 @@ class Setup:
         self.p, self.repo, self.force = p, repo, force
         self.book = repo.common / "repofiles" / "written.json"
         self.wrote: dict[str, str] = json.loads(self.book.read_text("utf-8")) if self.book.is_file() else {}
-        self.backup = repo.common / "repofiles" / "before" / time.strftime("%Y-%m-%d-%H%M%S")
+        stamp, n = time.strftime("%Y-%m-%d-%H%M%S"), 1
+        self.backup = repo.common / "repofiles" / "before" / stamp
+        while self.backup.exists():  # a run earlier in this second keeps its copies there, so this run takes a folder of its own
+            n += 1
+            self.backup = self.backup.with_name(f"{stamp}-{n}")
 
     # Files
 
@@ -141,9 +145,13 @@ class Setup:
         return path
 
     def aside(self, name: str, path: Path) -> None:
-        """Keep what is in a file before it is written over or taken away."""
+        """Keep what is in a file before it is written over or taken away. A copy that is kept is never written over."""
         self.backup.mkdir(parents=True, exist_ok=True)
-        (self.backup / name.replace("/", "__")).write_bytes(path.read_bytes())
+        kept, n = self.backup / name.replace("/", "__"), 1
+        while kept.exists():  # the same file a second time in one run: the first copy is the one from before the run
+            n += 1
+            kept = self.backup / f"{n}__{name.replace('/', '__')}"
+        kept.write_bytes(path.read_bytes())
 
     def note(self) -> None:
         self.book.parent.mkdir(parents=True, exist_ok=True)

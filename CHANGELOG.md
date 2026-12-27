@@ -9,7 +9,10 @@
 - `repofiles check` reports each program as `agents.hooks.<program>`, and `repofiles diff` shows what `apply` would change.
 - `agents.after_edit` is still read by the Copilot hook only.
 - The Copilot hook has not changed. The same settings give the same two files, byte for byte.
-- These three hooks follow the vendors' documentation of December 2026. The hook for Claude Code was tried against Claude Code 2.1.358 itself. The hooks for Codex and Gemini CLI have not been tried against their programs yet. `docs/agents.md` says what each hook covers, what a developer has to do once, and what it does not cover.
+- These three hooks follow the vendors' documentation of December 2026. Each was tried once against the program itself, on Linux: Claude Code 2.1.358, Codex CLI 0.179.0 and Gemini CLI 0.72.1. `docs/agents.md` says what each hook covers, what a developer has to do once, and what it does not cover.
+- The Copilot hook was tried against GitHub Copilot's command line program for the first time, version 1.0.126. That program runs a repo's hooks only in a folder the developer has trusted, and `docs/copilot.md` says so now.
+- Fixed: `apply` keeps the earlier contents of a file it changes in a folder named by the second. Two runs within one second shared that folder, and the later one wrote over the copy the earlier one had kept. Now such a run takes a folder of its own, and a kept copy is never written over.
+- The name `arbiter` is reserved for future use. A profile can't set it yet.
 
 ## 0.3.0
 
