@@ -263,7 +263,8 @@ def test_directory_globs_and_case(put, profile_of):
 def test_one_letter_wildcard_keeps_its_width(put, profile_of):
     """Folding ß gives ss. A `?` must still fit the one letter that is in the name."""
     repo = put({"README.md": "# Project\n"})
-    p = profile_of('[agents]\nkeep_out = ["?.lock", "straße.md"]\n[copilot]\ngenerate_hooks = true')
+    # The profile is written with a TOML escape, so that this test does not depend on the encoding a computer writes files in.
+    p = profile_of('[agents]\nkeep_out = ["?.lock", "stra\\u00dfe.md"]\n[copilot]\ngenerate_hooks = true')
     for step in Setup(p, repo).steps():
         step.do()
     for path in ["ß.lock", "İ.lock", "x.lock", "X.LOCK", "STRASSE.md", "Straße.md"]:
@@ -271,6 +272,11 @@ def test_one_letter_wildcard_keeps_its_width(put, profile_of):
         assert run_hook(repo.root, "pre", "apply_patch", patch(f"*** Delete File: {path}"))["permissionDecision"] == "deny"
     for path in ["ss.lock", "xy.lock", "strasse.txt"]:
         assert not run_hook(repo.root, "pre", "edit", {"path": path})
+
+
+def test_hook_script_is_plain_ascii():
+    """The script is copied into other repos and compared there. Plain ASCII reads the same in every encoding."""
+    assert (Path(__file__).parent.parent / "src" / "repofiles" / "copilot_hook.py").read_bytes().isascii()
 
 
 def test_view_is_not_an_edit(installed, profile_of):

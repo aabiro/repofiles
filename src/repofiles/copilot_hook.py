@@ -12,7 +12,7 @@ LIMIT = 1_048_576
 
 
 def same(name: str, glob: str) -> bool:
-    """Compare without regard to case. Folding can turn one letter into two (ß into ss), and then `?` no longer fits,
+    """Compare without regard to case. Folding can turn one letter into two (the German sharp s into ss), and then `?` no longer fits,
     so the name is also compared letter for letter. Either way may say yes: one file too many protected is the safe mistake."""
     return fnmatch.fnmatchcase(name.casefold(), glob.casefold()) or re.match(fnmatch.translate(glob), name, re.IGNORECASE) is not None
 
