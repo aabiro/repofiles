@@ -313,6 +313,19 @@ def _block(p, repo, files):
     return ("ok", "") if now == agents_block(p) else ("fail", "The rules in AGENTS.md are out of date", True)
 
 
+@rule("copilot.generate_hooks")
+def _copilot(p, repo, files):
+    from repofiles.apply import COPILOT_CONFIG, copilot_files
+
+    if p.get("copilot.generate_hooks") is False and (repo.root / COPILOT_CONFIG).exists():
+        return ("fail", f"Review and remove {COPILOT_CONFIG} to disable existing Copilot hooks")
+    expected = copilot_files(p)
+    if not expected:
+        return None
+    bad = [name for name, text in expected.items() if name not in files or read(repo, name).replace("\r\n", "\n") != text]
+    return verdict(bad, "Copilot hooks missing from Git or out of date")
+
+
 def workflows(files: list[str]) -> list[str]:
     return [f for f in files if re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", f)]
 

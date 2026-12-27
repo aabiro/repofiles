@@ -72,6 +72,28 @@ def agents_block(p: Profile) -> str:
     return f"{START}\n{agents_text(p)}{END}"
 
 
+COPILOT_CONFIG = ".github/hooks/repofiles.json"
+COPILOT_SCRIPT = ".github/hooks/repofiles.py"
+
+
+def copilot_files(p: Profile) -> dict[str, str]:
+    if not p.get("copilot.generate_hooks"):
+        return {}
+    policy = {k: p.get(f"copilot.{k}", []) for k in ("deny", "protected", "after_edit")}
+    env = {"REPOFILES_COPILOT": json.dumps(policy, sort_keys=True)}
+    hooks = {}
+    if policy["deny"] or policy["protected"]:
+        hooks["preToolUse"] = [{"type": "command", "bash": f"python3 -I {COPILOT_SCRIPT} pre", "timeoutSec": 10, "env": env}]
+    if policy["after_edit"]:
+        hooks["postToolUse"] = [{"type": "command", "bash": f"python3 -I {COPILOT_SCRIPT} post", "timeoutSec": 10, "env": env}]
+    if not hooks:
+        raise Mistake("Set copilot.deny, copilot.protected or copilot.after_edit before generating hooks")
+    return {
+        COPILOT_SCRIPT: Path(__file__).with_name("copilot_hook.py").read_text("utf-8"),
+        COPILOT_CONFIG: json.dumps({"version": 1, "hooks": hooks}, indent=2) + "\n",
+    }
+
+
 class Setup:
     def __init__(self, p: Profile, repo: Repo, force: bool = False):
         self.p, self.repo, self.force = p, repo, force
@@ -152,6 +174,23 @@ class Setup:
                 out.append(Step("Point CLAUDE.md to AGENTS.md", self.save("CLAUDE.md", text)))
         return out
 
+    def copilot(self) -> list[Step]:
+        if self.p.get("copilot.generate_hooks") is False and self.inside(COPILOT_CONFIG).exists():
+            return [Step(f"Review and remove {COPILOT_CONFIG} to disable existing Copilot hooks")]
+        out = []
+        for name, text in copilot_files(self.p).items():
+            path = self.inside(name)
+            if path.parent.resolve() != self.repo.root.resolve() / ".github/hooks" or any(self.inside(f).resolve() == path for f in self.p.get("files.copy", {})):
+                raise Mistake(f"Copilot hooks need their own path at {name}")
+            if path.exists():
+                now = path.read_text("utf-8", "replace")
+                if now == text:
+                    continue
+                if self.wrote.get(name) != _sum(now):
+                    raise Mistake(f"Left {name} alone. Review your changes before regenerating Copilot hooks")
+            out.append(Step(f"{'Update' if path.exists() else 'Add'} {name}", self.save(name, text)))
+        return out
+
     # Git
 
     def config(self) -> list[Step]:
@@ -178,7 +217,7 @@ class Setup:
         return out
 
     def steps(self) -> list[Step]:
-        return self.config() + self.hooks() + self.copies() + self.agents()
+        return self.config() + self.hooks() + self.copilot() + self.copies() + self.agents()
 
 
 # Git settings that name a program to run. A shared profile must not plant one.
