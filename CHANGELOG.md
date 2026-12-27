@@ -9,7 +9,7 @@
 - `repofiles check` reports each program as `agents.hooks.<program>`, and `repofiles diff` shows what `apply` would change.
 - `agents.after_edit` is still read by the Copilot hook only.
 - The Copilot hook has not changed. The same settings give the same two files, byte for byte.
-- These three hooks follow the vendors' documentation of December 2026. They have not been tried against the programs themselves yet. `docs/agents.md` says what each hook covers, what a developer has to do once, and what it does not cover.
+- These three hooks follow the vendors' documentation of December 2026. The hook for Claude Code was tried against Claude Code 2.1.358 itself. The hooks for Codex and Gemini CLI have not been tried against their programs yet. `docs/agents.md` says what each hook covers, what a developer has to do once, and what it does not cover.
 
 ## 0.3.0
 

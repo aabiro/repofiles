@@ -8,6 +8,8 @@ Write down once how you like a repo to be: Git settings, commit messages, branch
 
 ![A check finds a leaked key and missing setup, apply fixes the setup, and the next commit with a key in it is stopped](https://raw.githubusercontent.com/aabiro/repofiles/main/docs/demo.gif)
 
+**Rules that agents read, and a gateway that can refuse.** repofiles writes your rules into `AGENTS.md`. It can also write the repofiles gateway, a hook that an agent program asks before each tool call: for Claude Code, Codex, Gemini CLI and GitHub Copilot's agent. An edit to a path you protect is refused. [More below](#the-repofiles-gateway)
+
 ## Install
 
 ```bash
@@ -132,7 +134,7 @@ deny_tools = ["WebFetch"]
 
 In the three JSON files, `apply` adds its one entry and leaves everything else of yours where it is. There, `write = false` takes the entry and the script out again. A hook judges the edits an agent makes with its file tools. A shell command can still change a protected file.
 
-The hooks for Claude Code, Codex and Gemini CLI follow the vendors' documentation of December 2026. They have not been tried against those programs yet, and in all three a hook that fails lets the call through. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
+The hooks for Claude Code, Codex and Gemini CLI follow the vendors' documentation of December 2026. The one for Claude Code was tried against Claude Code itself. The other two have not been tried against their programs yet. In all three a hook that fails lets the call through. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
 
 `repofiles lock` closes `~/.repofiles`, so an agent can't change your rules by accident. `lock --hard` needs your password to undo.
 

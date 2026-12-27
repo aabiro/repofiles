@@ -4,10 +4,14 @@ The repofiles gateway is a hook that an agent program asks before a tool call.
 It can refuse the call. This page is about three programs: Claude Code, the
 Codex CLI and Gemini CLI. GitHub Copilot's agent has [a page of its own](copilot.md).
 
-**Not tried against the programs yet.** These three hooks follow what Anthropic,
+**Tried against one of the three so far.** These hooks follow what Anthropic,
 OpenAI and Google document on their own pages, read in December 2026. The tests
-feed the hook made-up tool calls in the documented shape. None of the three
-programs has been run with it. Try it in a test repo first, as described below.
+feed the hook made-up tool calls in the documented shape. The hook for Claude
+Code was also tried against the program itself, Claude Code 2.1.358 on Linux.
+It refused an edit to a protected file, a new file in a protected folder and an
+edit to its own entry, and it let an ordinary edit through. The hooks for Codex
+and Gemini CLI have not been run with those programs yet. Try a hook in a test
+repo first, as described below.
 
 ## Switch one on
 
@@ -105,7 +109,9 @@ write = true
   until the developer accepts its workspace trust dialog for the folder. In a
   run with `-p` it asks nobody and treats the folder as trusted.
 - **Start at the top of the repo.** Claude Code reads `.claude/settings.json`
-  from the folder a session starts in.
+  from the folder a session starts in. A session that starts in a subfolder
+  does not run the hook, and nothing is refused there. Claude Code 2.1.358
+  showed exactly that.
 - **When the hook fails.** A hook that crashes or runs out of time (600 seconds)
   lets the call through. Claude Code 2.1.295 and later can turn that round with
   `"onFailure": "block"` on the entry. repofiles does not write that key,
@@ -119,8 +125,8 @@ write = true
   run by a program it was not written for. The script lets through every call
   it cannot read, so that it does not stop their work. The entry finds the
   script through `CLAUDE_PROJECT_DIR`. Grok Build's page says it sets that
-  variable. GitHub's page does not say. Without it the script is not found:
-  see "A script that is gone" below.
+  variable. GitHub's page does not say, so the entry asks Git for the top of
+  the repo when the variable is missing.
 
 ## Codex CLI
 
@@ -198,9 +204,13 @@ write = true
   refused, with Python's message as the reason. Run `repofiles apply` to write
   the script again, or take the entry out. `repofiles check` says when Git does
   not track the script.
+- **A session that starts in a subfolder.** Claude Code and Gemini CLI read
+  their settings from the folder a session starts in. Started below the top of
+  the repo, they do not run the hook.
 - **The command in the entry.** It starts `python3` through the program's own
-  shell. That was not tried on any system. A Windows computer does not always
-  have Python under the name `python3`, and then the hook fails as described above.
+  shell. That was tried with Claude Code on Linux, and on no other system. A
+  Windows computer does not always have Python under the name `python3`, and
+  then the hook fails as described above.
 - **Paths outside the repo.** They are let through. Claude Code keeps a scratch
   folder outside the repo, and refusing it would stop ordinary work.
 - **Calls the hook cannot read.** A call that names no path the script can
