@@ -62,6 +62,10 @@ SETTINGS = [
     S("agents.read_first", "list", "Pages an agent reads before it starts", "check, agents"),
     S("agents.keep_out", "list", "Files an agent must not change without asking", "agents"),
     S("agents.max_words", "number", "Longest AGENTS.md, in words", "check"),
+    S("copilot.generate_hooks", "yes/no", "Generate [Copilot agent hooks](copilot.md) in .github/hooks (off by default)", "apply, check"),
+    S("copilot.deny", "list", "Exact tool names to deny before use", "apply, check"),
+    S("copilot.protected", "list", "Repo paths and globs to protect from direct edits", "apply, check"),
+    S("copilot.after_edit", "list", "Feedback after edits (python-syntax, trailing-whitespace)", "apply, check"),
     S("ci.workflows", "list", "Workflow files that must exist, such as `ci.yml`", "check"),
     S("ci.pinned_actions", "yes/no", "Actions are pinned to a full commit, not a tag", "check"),
     S("ci.permissions", "yes/no", "Every workflow says what it may do", "check"),
@@ -193,6 +197,15 @@ def validate(data: dict[str, Any], where: str) -> dict[str, Any]:
             raise Mistake(f"{where}: {key} is one of {', '.join(s.choices)}, not {value!r}")
         for text in [value] if s.kind == "pattern" else value if s.kind == "patterns" else []:
             _regex(f"{where}: {key}", text)
+    for tool in out.get("copilot.deny", []):
+        if not tool or re.search(r"[\s*?\x00]", tool):
+            raise Mistake(f"{where}: copilot.deny needs exact tool names")
+    for path in out.get("copilot.protected", []):
+        if re.search(r"[\\:\x00]", path) or any(part in ("", ".", "..") for part in path.removesuffix("/").split("/")):
+            raise Mistake(f"{where}: copilot.protected needs paths relative to the repo")
+    for check in out.get("copilot.after_edit", []):
+        if check not in ("python-syntax", "trailing-whitespace"):
+            raise Mistake(f"{where}: copilot.after_edit takes python-syntax or trailing-whitespace")
     for name, c in out.get("checks", {}).items():
         at = f"{where}: checks.{name}"
         if not isinstance(c, dict) or not isinstance(c.get("run"), str):
