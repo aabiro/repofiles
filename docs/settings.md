@@ -224,3 +224,11 @@ It refuses `name`, `visibility`, `private`, `archived` and `default_branch`, so 
 ### Files you copy in
 
 These words are filled in: `{{repofiles.repo}}`, `{{repofiles.owner}}`, `{{repofiles.branch}}`, `{{repofiles.year}}`.
+
+## Reserved names
+
+A name in this table is reserved. A profile can't set it yet, and repofiles says so when one does.
+
+| Name | |
+|---|---|
+| `arbiter` | Reserved for future use |
