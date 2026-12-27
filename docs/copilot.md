@@ -6,15 +6,26 @@ GitHub Actions workflows and repository permissions stay as they are.
 
 ## Try it in a test repo
 
-Add this table to a profile you use there. Pick only the rules you want.
+Use the same `agents.keep_out` list for agent instructions and Copilot hooks.
+If you already have an `[agents]` table, keep it and add any missing paths.
+Enable generation separately in `[copilot]`.
 
 ```toml
+[agents]
+keep_out = [".github/workflows/", ".github/hooks/", "LICENSE", "*.lock"]
+
 [copilot]
 generate_hooks = true
 deny = ["bash"]
-protected = [".github/workflows/", ".github/hooks/", "LICENSE", "*.lock"]
 after_edit = ["python-syntax", "trailing-whitespace"]
 ```
+
+With `agents.write` enabled, the agent instructions ask before changes to these
+paths. With Copilot hooks enabled, matching edits are denied. The hook works
+even if `agents.write` is off. Inherited paths count too.
+
+If you tried the development version, move any `copilot.protected` entries
+into `agents.keep_out`, remove the old key and regenerate any saved packs.
 
 1. Run `repofiles diff` to preview the changes, then `repofiles apply`.
 2. Review both `.github/hooks/repofiles.json` and `.github/hooks/repofiles.py`.
@@ -32,7 +43,7 @@ after_edit = ["python-syntax", "trailing-whitespace"]
 
 - `deny` blocks exact, case-sensitive tool names in `preToolUse`. To block
   every call to the Bash tool, add `"bash"`. That may also prevent running tests.
-- `protected` checks direct edits made with `edit`, `create`, `write`,
+- `agents.keep_out` covers direct edits made with `edit`, `create`, `write`,
   `str_replace_editor`, `write_file` and `replace_string_in_file`. A bare name
   or glob matches anywhere. A directory ending in `/` includes its contents.
   The hook checks the requested path and symlink destination. It refuses a call
