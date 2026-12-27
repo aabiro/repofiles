@@ -227,7 +227,7 @@ These words are filled in: `{{repofiles.repo}}`, `{{repofiles.owner}}`, `{{repof
 
 ## Reserved names
 
-A name in this table is reserved. A profile can't set it yet, and repofiles says so when one does.
+A name in this table is reserved. A profile can't set it yet. A profile that sets it is refused, with a message that the name is reserved.
 
 | Name | |
 |---|---|

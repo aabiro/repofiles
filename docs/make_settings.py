@@ -99,7 +99,8 @@ def text() -> str:
     out += [f"| `{k}` | {v} |" for k, v in GITHUB_SECURITY.items()]
     out += ["", "| `github.actions` | What it does |", "|---|---|"] + [f"| `{k}` | {v} |" for k, v in GITHUB_ACTIONS.items()]
     out += ["", "### Files you copy in", "", "These words are filled in: `{{repofiles.repo}}`, `{{repofiles.owner}}`, `{{repofiles.branch}}`, `{{repofiles.year}}`."]
-    out += ["", "## Reserved names", "", "A name in this table is reserved. A profile can't set it yet, and repofiles says so when one does.", "", "| Name | |", "|---|---|"]
+    reserved = "A name in this table is reserved. A profile can't set it yet. A profile that sets it is refused, with a message that the name is reserved."
+    out += ["", "## Reserved names", "", reserved, "", "| Name | |", "|---|---|"]
     out += [f"| `{name}` | Reserved for future use |" for name in RESERVED]
     return "\n".join(out) + "\n"
 
