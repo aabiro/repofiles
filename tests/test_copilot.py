@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from repofiles import gateway
 from repofiles.apply import COPILOT_CONFIG, COPILOT_SCRIPT, Setup, agents_text, copilot_files
 from repofiles.check import check
 from repofiles.profile import Profile, pack, unpack
@@ -177,9 +178,16 @@ def test_check_and_refresh(installed, profile_of, tmp_path):
     assert list(json.loads((repo.root / COPILOT_CONFIG).read_text())["hooks"]) == ["preToolUse"]
     assert copilot_state(new, repo) == "ok"
     disabled = profile_of("[agents.hooks.copilot]\nwrite = false")
+    both, script = (repo.root / COPILOT_CONFIG).read_bytes(), (repo.root / COPILOT_SCRIPT).read_bytes()
     (warning,) = Setup(disabled, repo).steps()
-    assert not warning.do and "remove" in warning.said
+    assert not warning.do and warning.said == gateway.off("Copilot", [COPILOT_CONFIG, COPILOT_SCRIPT])  # the same sentence as for every other program
     assert copilot_state(disabled, repo) == "fail"
+    assert (repo.root / COPILOT_CONFIG).read_bytes() == both and (repo.root / COPILOT_SCRIPT).read_bytes() == script  # apply took nothing away
+    (repo.root / COPILOT_CONFIG).unlink()  # the person takes out the file that registers it: the script alone is still a part of it
+    (warning,) = Setup(disabled, repo).steps()
+    assert warning.said == gateway.off("Copilot", [COPILOT_SCRIPT]) and copilot_state(disabled, repo) == "fail"
+    (repo.root / COPILOT_SCRIPT).unlink()
+    assert not Setup(disabled, repo).steps() and copilot_state(disabled, repo) == "ok"  # now the answer is yes: it is gone
 
 
 @pytest.mark.parametrize("name", [COPILOT_CONFIG, COPILOT_SCRIPT])

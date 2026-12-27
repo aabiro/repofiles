@@ -64,44 +64,168 @@ def entry(name: str) -> dict[str, Any]:
 
 def by_hand(name: str) -> str:
     """What to put in the program's file by hand, when repofiles can't: the file as it would be with nothing else in it."""
-    return _text({"hooks": {PROGRAMS[name].event: [entry(name)]}})
+    return json.dumps({"hooks": {PROGRAMS[name].event: [entry(name)]}}, indent=2) + "\n"
 
 
 def read(path: Path) -> str | None:
     """The text of a program's file. None when there is no file. A Mistake says what is in the way, in words that follow the file's name."""
     try:
-        return path.read_text("utf-8") if path.is_file() else None
+        return path.read_bytes().decode("utf-8") if path.is_file() else None  # as it is, with its own line ends
     except UnicodeDecodeError:
         raise Mistake("isn't UTF-8 text") from None
 
 
-def registered(now: str | None, name: str, on: bool) -> str | None:
-    """The program's file as it should be: with the gateway's entry when `on`, and without it when not. None means no file.
-    Everything else in the file stays, in its order. When nothing has to change, the text comes back as it was.
-    A Mistake says why the file can't be changed, in words that follow the file's name."""
+def holds(now: str | None, name: str) -> bool:
+    """Whether the program's file has a command of the gateway's in it. A Mistake says why the file can't be read."""
+    return now is not None and any(_own(h) for one in _hooks(now, PROGRAMS[name])[2] for h in one["hooks"])
+
+
+def left(root: Path, name: str) -> list[str]:
+    """What is still in a repo of one program's gateway: its script, and its entry in the program's file."""
     program = PROGRAMS[name]
-    data, hooks, entries = _hooks(now, program) if now is not None else ({}, {}, [])
-    want, kept, placed = entry(name) if on else None, [], False
-    for one in entries:
-        others = [h for h in one["hooks"] if not _own(h)]
-        if len(others) == len(one["hooks"]):
-            kept.append(one)
-        elif others:
-            kept.append({**one, "hooks": others})  # the owner put a command beside the gateway's: theirs stays where it is
-        elif want and not placed:
-            kept.append(want)  # in the place it had
-            placed = True
-    if want and not placed:
-        kept.append(want)
-    if kept == entries and now is not None:
+    path = root / program.file
+    try:
+        entered = holds(read(path), name)
+    except Mistake:
+        entered = SCRIPT.encode() in path.read_bytes()  # a file that can't be read, and that names the script
+    return ([program.script] if (root / program.script).exists() else []) + ([f"the entry that names {SCRIPT} in {program.file}"] if entered else [])
+
+
+def off(title: str, still: list[str]) -> str:
+    """What `apply` and `check` say when a profile switches a gateway off and part of it is still in the repo. One sentence for every program."""
+    return f"The profile switches the {title} gateway off, and part of it is still in the repo: {', '.join(still)}. Take it out yourself: repofiles never deletes"
+
+
+def registered(now: str | None, name: str) -> str:
+    """The program's file with the gateway's entry in it. The entry is put in place, at the end of its list, or put right where
+    it stands. Every other letter of the file stays as it was: its layout, its line ends, its order. When nothing has to
+    change, the text comes back as it was. A Mistake says why the file can't be changed, in words that follow the file's name."""
+    program, want = PROGRAMS[name], entry(name)
+    if now is None:
+        return by_hand(name)
+    data, hooks, entries = _hooks(now, program)
+    mine = [i for i, one in enumerate(entries) if any(_own(h) for h in one["hooks"])]
+    if len(mine) > 1 or (mine and not all(_own(h) for h in entries[mine[0]]["hooks"])):
+        raise Mistake(f"names {SCRIPT} more than once, or beside a command of your own. Leave it one entry of its own")
+    if mine and entries[mine[0]] == want:
         return now
-    hooks = {**hooks, program.event: kept} if kept else {k: v for k, v in hooks.items() if k != program.event}
-    data = {**data, "hooks": hooks} if hooks else {k: v for k, v in data.items() if k != "hooks"}
-    return _text(data) if data else None
+    kept = [want if mine and i == mine[0] else one for i, one in enumerate(entries)] + ([] if mine else [want])
+    after = _in_place(now, program.event, mine[0] if mine else None, want)
+    try:
+        good = after is not None and json.dumps(json.loads(after)) == json.dumps({**data, "hooks": {**hooks, program.event: kept}})
+    except ValueError:
+        good = False
+    if not good:  # never write a file that would not hold exactly what it should
+        raise Mistake("is laid out in a way that repofiles can't follow")
+    return after
 
 
 def _own(handler: dict[str, Any]) -> bool:
     return isinstance(handler.get("command"), str) and SCRIPT in handler["command"]
+
+
+# Changing the owner's file in place. The text is plain JSON by now: `_hooks` has read it. So it is enough to know where each
+# value begins and ends. The entry is put in the way its neighbours stand: on lines of its own where they do, and on the
+# same line where they do not. What comes out is read again by `registered`, and a file that would not hold exactly what
+# it should is never written.
+
+
+@dataclass(frozen=True)
+class _Value:
+    kind: str  # object, array or other
+    start: int
+    end: int
+    keys: tuple[str, ...] = ()  # of an object, in its order
+    spans: tuple[tuple[int, int], ...] = ()  # of an object, each member from its key to the end of its value. Of an array, each element
+    parts: tuple[_Value, ...] = ()  # the values of the members, or the elements
+
+
+def _skip(text: str, at: int) -> int:
+    while text[at] in " \t\r\n":
+        at += 1
+    return at
+
+
+def _string_end(text: str, at: int) -> int:
+    """One past the quote that closes the string that opens at `at`."""
+    at += 1
+    while text[at] != '"':
+        at += 2 if text[at] == "\\" else 1
+    return at + 1
+
+
+def _value(text: str, at: int) -> _Value:
+    """The value that begins at or after `at`, with where everything in it lies."""
+    at = _skip(text, at)
+    if text[at] == '"':
+        return _Value("other", at, _string_end(text, at))
+    if text[at] not in "{[":
+        return _Value("other", at, re.compile(r"[^\s,\]}]+").match(text, at).end())
+    closing, keys, spans, parts = "}" if text[at] == "{" else "]", [], [], []
+    here = _skip(text, at + 1)
+    while text[here] != closing:
+        begin = here
+        if closing == "}":
+            here = _string_end(text, here)
+            keys.append(json.loads(text[begin:here]))
+            here = _skip(text, here) + 1  # past the colon
+        part = _value(text, here)
+        spans.append((begin, part.end))
+        parts.append(part)
+        here = _skip(text, part.end)
+        if text[here] == ",":
+            here = _skip(text, here + 1)
+    return _Value("object" if closing == "}" else "array", at, here + 1, tuple(keys), tuple(spans), tuple(parts))
+
+
+def _lead(text: str, at: int) -> str | None:
+    """The spaces or tabs that stand before `at` on its line. None when something else stands there."""
+    lead = text[text.rfind("\n", 0, at) + 1 : at]
+    return None if lead.strip(" \t") else lead
+
+
+def _as_text(value: Any, unit: str | None, lead: str | None, line: str) -> str:
+    """A value as text: in the file's own layout, to stand on a line that begins with `lead`, or all on one line when there is no layout to follow."""
+    if unit is None or lead is None:
+        return json.dumps(value, ensure_ascii=False)
+    return json.dumps(value, indent=unit, ensure_ascii=False).replace("\n", line + lead)
+
+
+def _put(text: str, into: _Value, lead: str | None, unit: str | None, line: str, key: str | None, value: Any) -> str:
+    """Add a member to an object, or an element to an array (no key), after what is there. `lead` is what the line of
+    the object or array itself begins with."""
+    name = "" if key is None else json.dumps(key, ensure_ascii=False) + ": "
+    if into.spans:
+        own, end = _lead(text, into.spans[-1][0]), into.spans[-1][1]
+        if unit is None or own is None:  # its neighbours stand on one line, and so does this
+            return text[:end] + ", " + name + _as_text(value, None, None, line) + text[end:]
+        return text[:end] + "," + line + own + name + _as_text(value, unit, own, line) + text[end:]
+    opening, closing = text[into.start], text[into.end - 1]
+    if unit is None or lead is None:
+        return text[: into.start] + opening + name + _as_text(value, None, None, line) + closing + text[into.end :]
+    own = lead + unit
+    return text[: into.start] + opening + line + own + name + _as_text(value, unit, own, line) + line + lead + closing + text[into.end :]
+
+
+def _in_place(now: str, event: str, index: int | None, want: dict[str, Any]) -> str | None:
+    """The file with the gateway's entry added at the end of its list, or put right where it stands (`index`), and not one
+    other letter changed. None when the text can't be followed."""
+    try:
+        top = _value(now, 0)
+        line = "\r\n" if "\r\n" in now else "\n"
+        unit = (_lead(now, top.spans[0][0]) if top.spans else "  ") or None
+        hooks = top.parts[top.keys.index("hooks")] if "hooks" in top.keys else None
+        listed = hooks.parts[hooks.keys.index(event)] if hooks and event in hooks.keys else None
+        if index is not None:
+            start, end = listed.spans[index]
+            return now[:start] + _as_text(want, unit, _lead(now, start), line) + now[end:]
+        if listed:
+            return _put(now, listed, _lead(now, hooks.spans[hooks.keys.index(event)][0]), unit, line, None, want)
+        if hooks:
+            return _put(now, hooks, _lead(now, top.spans[top.keys.index("hooks")][0]), unit, line, event, [want])
+        return _put(now, top, _lead(now, top.start), unit, line, "hooks", {event: [want]})
+    except (AttributeError, IndexError, TypeError, ValueError):
+        return None
 
 
 def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -134,14 +258,3 @@ def _hooks(text: str, program: Program) -> tuple[dict[str, Any], dict[str, Any],
     if not isinstance(entries, list) or not all(isinstance(e, dict) and isinstance(e.get("hooks"), list) and all(isinstance(h, dict) for h in e["hooks"]) for e in entries):
         raise Mistake(f"doesn't keep its hooks the way {program.title} documents it: a list under hooks.{program.event}, and in each entry a list called hooks")
     return data, hooks, entries
-
-
-def _text(data: dict[str, Any]) -> str:
-    try:
-        text = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
-        text.encode("utf-8")
-    except UnicodeEncodeError:  # half a pair of surrogates, written as \ud83d: it can only stay an escape
-        text = json.dumps(data, indent=2) + "\n"
-    except ValueError:  # a number such as 1e999 was read as infinity, and JSON can't say that
-        raise Mistake("holds a number that is too large to write again") from None
-    return text

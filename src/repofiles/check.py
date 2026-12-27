@@ -316,11 +316,12 @@ def _block(p, repo, files):
 
 @rule("agents.hooks.copilot")
 def _copilot(p, repo, files):
-    from repofiles.apply import COPILOT_CONFIG, copilot_files, hook_for
+    from repofiles.apply import copilot_files, copilot_left, hook_for
     from repofiles.schema import Mistake
 
-    if hook_for(p, "copilot").get("write") is False and (repo.root / COPILOT_CONFIG).exists():
-        return ("fail", f"Review and remove {COPILOT_CONFIG} to disable existing Copilot hooks")
+    if hook_for(p, "copilot").get("write") is False:  # switched off: no part of it may still be in the repo, and a person takes it out
+        still = copilot_left(repo.root)
+        return ("fail", gateway.off("Copilot", still)) if still else ("ok", "")
     try:
         expected = copilot_files(p)
     except Mistake as error:
@@ -332,29 +333,27 @@ def _copilot(p, repo, files):
 
 
 def _gateway(p: Profile, repo: Repo, files: list[str], name: str) -> tuple | None:
-    """One program's gateway. Switched on, its script and its entry are in Git and say what the profile says. Switched off, both are gone."""
+    """One program's gateway. Switched on, its script and its entry are in Git and say what the profile says. Switched off,
+    no part of it is in the repo. A profile that says neither is not asked."""
     from repofiles.apply import gateway_script, hook_for
     from repofiles.schema import Mistake
 
     program, on = gateway.PROGRAMS[name], hook_for(p, name).get("write")
     if on is None:
         return None
-    script, file, by_hand = program.script, program.file, False
+    if not on:
+        still = gateway.left(repo.root, name)
+        return ("fail", gateway.off(program.title, still)) if still else ("ok", "")
+    script, file = program.script, program.file
     try:
-        text = gateway_script(p, name) if on else ""
+        text = gateway_script(p, name)
     except Mistake as error:
         return ("fail", str(error))
     try:
         now = gateway.read(repo.root / file)
-        settled = gateway.registered(now, name, on) == now  # the entry is there when it should be, and gone when it shouldn't
+        settled = gateway.registered(now, name) == now
     except Mistake as why:
-        if on:
-            return ("fail", f"{file} {why}. To switch the gateway on, put this in it yourself:\n{gateway.by_hand(name).rstrip()}")
-        settled = gateway.SCRIPT.encode() not in (repo.root / file).read_bytes()
-        by_hand = not settled  # apply can't take an entry out of a file it can't read
-    if not on:
-        left = ([script] if (repo.root / script).exists() else []) + ([] if settled else [file])
-        return ("fail", f"The profile switches the {program.title} gateway off, but part of it is still in the repo: {_list(left)}", bool(p.folders) and not by_hand) if left else None
+        return ("fail", f"{file} {why}. To switch the gateway on, put this in it yourself:\n{gateway.by_hand(name).rstrip()}")
     right = {script: read(repo, script).replace("\r\n", "\n") == text, file: settled}
     return verdict([f for f, good in right.items() if f not in files or not good], f"The {program.title} gateway is missing from Git or out of date")
 

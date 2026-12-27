@@ -301,14 +301,66 @@ def test_the_entries_are_as_the_vendors_document_them():
 
 
 @EACH
-def test_one_entry_goes_in_and_comes_out_again(program):
-    """Whichever way round, nothing but the gateway's own entry changes."""
-    before, alone = as_written(theirs(program), indent=4).decode(), gateway.by_hand(program)
-    with_it = gateway.registered(before, program, True)
+def test_the_entry_goes_in_and_nothing_else_changes(program):
+    """The owner's file keeps its own four spaces and every letter of it. A second time changes nothing."""
+    before, alone, event = as_written(theirs(program), indent=4).decode(), gateway.by_hand(program), gateway.PROGRAMS[program].event
+    with_it = gateway.registered(before, program)
+    expected = theirs(program)
+    expected["hooks"][event].append(gateway.entry(program))
+    assert with_it == as_written(expected, indent=4).decode()  # the entry stands in the owner's own four spaces
+    assert gateway.registered(with_it, program) == with_it and gateway.holds(with_it, program) and not gateway.holds(before, program)
+    assert gateway.registered(None, program) == alone == gateway.registered("{}\n", program) and not gateway.holds(None, program)
+
+
+LAYOUTS = {
+    "four spaces": lambda data: json.dumps(data, indent=4, ensure_ascii=False) + "\n",
+    "tabs": lambda data: json.dumps(data, indent="\t", ensure_ascii=False) + "\n",
+    "Windows line ends": lambda data: (json.dumps(data, indent=2, ensure_ascii=False) + "\n").replace("\n", "\r\n"),
+    "no line end at the end": lambda data: json.dumps(data, indent=2, ensure_ascii=False),
+    "short lists on one line": lambda data: json.dumps(data, indent=2, ensure_ascii=False).replace('[\n      "Bash(npm test)"\n    ]', '["Bash(npm test)"]') + "\n",
+    "all on one line": lambda data: json.dumps(data, ensure_ascii=False) + "\n",
+    "no spaces at all": lambda data: json.dumps(data, ensure_ascii=False, separators=(",", ":")),
+}
+# Files in which the entry has no list to join yet, or no neighbour to stand beside.
+BARE = [
+    '{\n  "model": "theirs"\n}\n',
+    '{\n  "hooks": {\n    "Stop": []\n  }\n}\n',
+    '{\n  "model": "m",\n  "hooks": {}\n}\n',
+    '{\n  "hooks": {\n    "EVENT": []\n  }\n}\n',
+    "{}\n",
+    "{ }\n",
+    '{"model": "theirs", "permissions": {"allow": ["x"]}}\n',
+    '{"hooks": {"EVENT": []}}',
+]
+
+
+@EACH
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_the_owners_layout_stays_letter_for_letter(program, layout):
+    """The entry is put into the file where it belongs. Every other letter of the owner's stays where it was."""
+    before = LAYOUTS[layout](theirs(program))
+    with_it = gateway.registered(before, program)
     assert json.loads(with_it)["hooks"][gateway.PROGRAMS[program].event][-1] == gateway.entry(program)
-    assert gateway.registered(with_it, program, True) == with_it and gateway.registered(with_it, program, False) == as_written(theirs(program)).decode()
-    assert gateway.registered(before, program, False) == before  # nothing of its own is there, so not even the layout changes
-    assert gateway.registered(None, program, True) == alone and gateway.registered(alone, program, False) is None and gateway.registered(None, program, False) is None
+    start = next(i for i in range(len(before)) if before[i] != with_it[i])
+    assert with_it.endswith(before[start:]) and len(with_it) > len(before)  # the owner's text, with one piece put in
+    assert with_it.count("\n") == before.count("\n") or "\n" in before.strip()  # a file on one line stays on one line
+    assert gateway.registered(with_it, program) == with_it
+
+
+@EACH
+@pytest.mark.parametrize("bare", BARE)
+def test_the_entry_finds_its_place_in_any_file(program, bare):
+    """No hooks yet, hooks without this event, an empty list, nothing at all, a file on one line: the entry goes in,
+    and what was there stays as it was written."""
+    event = gateway.PROGRAMS[program].event
+    before = bare.replace("EVENT", event)
+    with_it = gateway.registered(before, program)
+    was = json.loads(before)
+    hooks = was.get("hooks", {})
+    assert json.dumps(json.loads(with_it)) == json.dumps({**was, "hooks": {**hooks, event: [*hooks.get(event, []), gateway.entry(program)]}})
+    rest = iter(with_it)
+    assert all(letter in rest for letter in before if not letter.isspace())  # every letter of the owner's, in its order
+    assert gateway.registered(with_it, program) == with_it
 
 
 NOT_AS_DOCUMENTED = [
@@ -330,19 +382,18 @@ NOT_AS_DOCUMENTED = [
 @EACH
 @pytest.mark.parametrize(("text", "why"), NOT_AS_DOCUMENTED)
 def test_a_file_that_is_not_as_documented_is_never_written_again(program, text, why):
-    """With the hook switched on or off: no new text comes back, only what is in the way."""
-    for on in (True, False):
+    """No new text comes back, only what is in the way. And nobody says whether the gateway is in such a file."""
+    for ask in (gateway.registered, gateway.holds):
         with pytest.raises(Mistake, match=why):
-            gateway.registered(text.replace("EVENT", gateway.PROGRAMS[program].event), program, on)
+            ask(text.replace("EVENT", gateway.PROGRAMS[program].event), program)
 
 
-def test_what_json_cannot_write_again_is_not_written():
-    huge = '{"limit": 1e999}'  # Python reads it as infinity, and would write a word that is no JSON
-    assert gateway.registered(huge, "claude", False) == huge
-    with pytest.raises(Mistake, match="too large to write again"):
-        gateway.registered(huge, "claude", True)
-    half = gateway.registered('{"note": "caf\\u00e9 \\ud83d"}', "claude", True)  # half a pair of surrogates can't be UTF-8, so it stays an escape
-    assert half.isascii() and json.loads(half.encode("utf-8"))["note"] == "café \ud83d"
+def test_what_the_owner_wrote_is_not_written_again():
+    """A number too large for Python to hold, half a pair of surrogates: such things stay as the owner wrote them,
+    because the file is never written again as a whole."""
+    assert gateway.registered('{"limit": 1e999}', "claude").startswith('{"limit": 1e999, "hooks": {')
+    half = gateway.registered('{"note": "caf\\u00e9 \\ud83d"}', "claude")
+    assert half.startswith('{"note": "caf\\u00e9 \\ud83d", "hooks": {') and half.isascii()
 
 
 # What apply and check make of the script and the entry in a repo.
@@ -405,12 +456,12 @@ def test_the_owners_file_keeps_everything_and_gains_one_entry(put, profile_of, p
     assert list(after) == list(before) and list(after["hooks"]) == list(before["hooks"])  # every key, in its place
     assert after["hooks"][where.event] == [*before["hooks"][where.event], gateway.entry(program)]
     assert after | {"hooks": after["hooks"] | {where.event: before["hooks"][where.event]}} == before
-    assert written == as_written(after) and "Prüfe".encode() in written  # two spaces, one new line at the end, and their letters as they wrote them
+    assert written == as_written(after, indent=4) and "Prüfe".encode() in written  # their own four spaces, and their letters as they wrote them
     assert os.name == "nt" or file.stat().st_mode & 0o777 == 0o600  # and it is no more open to others than it was
     assert [kept.read_bytes() for kept in (repo.common / "repofiles" / "before").rglob(where.file.replace("/", "__"))] == [as_written(before, indent=4)]
     assert do(p, repo) == [] and file.read_bytes() == written
-    file.write_bytes(as_written(after, indent=4))  # the owner lays the file out their own way again: nothing in it has to change
-    assert do(p, repo) == [] and file.read_bytes() == as_written(after, indent=4)
+    file.write_bytes(as_written(after))  # the owner lays the file out another way: nothing in it has to change
+    assert do(p, repo) == [] and file.read_bytes() == as_written(after)
 
 
 @EACH
@@ -428,69 +479,98 @@ def test_a_file_it_cannot_read_is_left_as_it_is_and_reported(put, profile_of, pr
     said = found(p, repo, program)
     assert said.state == "fail" and said.said.startswith(f"{where.file} ") and gateway.by_hand(program).rstrip() in said.said
     off = profile_for(profile_of, program, write="false")
-    assert found(off, repo, program).fixable  # nothing of the gateway's is in that file, and apply can take the script away
+    said = found(off, repo, program)
+    assert (said.state, said.said, said.fixable) == ("fail", gateway.off(where.title, [where.script]), False)  # the script is there, and only a person takes it out
     named = mine + where.script.encode()  # the file names the script somewhere, and still can't be read
     (repo.root / where.file).write_bytes(named)
-    assert not found(off, repo, program).fixable and where.file in found(off, repo, program).said
-    script, left = Setup(off, repo).steps()
-    assert script.said == f"Remove {where.script}" and left.do is None and left.said.startswith(f"Left {where.file} alone: it ") and "out of it yourself" in left.said
-    assert len(do(off, repo)) == 2 and (repo.root / where.file).read_bytes() == named and not (repo.root / where.script).exists()
+    both = gateway.off(where.title, [where.script, f"the entry that names {gateway.SCRIPT} in {where.file}"])
+    assert found(off, repo, program).said == both and do(off, repo) == [both]
+    assert (repo.root / where.file).read_bytes() == named and (repo.root / where.script).is_file()  # apply took nothing away
 
 
 @EACH
-def test_an_entry_of_its_own_is_put_right_where_it_is(put, profile_of, program):
+def test_an_entry_of_its_own_is_put_right_where_it_stands(put, profile_of, program):
     where = gateway.PROGRAMS[program]
-    one, two, three = ({"matcher": name, "hooks": [{"type": "command", "command": f"./{name}.sh"}]} for name in ("one", "two", "three"))
+    one, two = ({"matcher": name, "hooks": [{"type": "command", "command": f"./{name}.sh"}]} for name in ("one", "two"))
     old = {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": f"python3 {where.script}", "timeout": 5}]}
-    beside = {"matcher": "three", "hooks": [{"type": "command", "command": f"sh ./{gateway.SCRIPT}"}, *three["hooks"]]}
-    repo = put({where.file: as_written({"hooks": {where.event: [one, old, two, beside, gateway.entry(program)]}})})
+    repo = put({where.file: as_written({"hooks": {where.event: [one, old, two]}}, indent=4)})
     p = profile_for(profile_of, program)
     assert do(p, repo) == [f"Add {where.script}", f"Update the repofiles gateway in {where.file}"]
-    assert json.loads((repo.root / where.file).read_bytes()) == {"hooks": {where.event: [one, gateway.entry(program), two, three]}}
+    assert (repo.root / where.file).read_bytes() == as_written({"hooks": {where.event: [one, gateway.entry(program), two]}}, indent=4)
     assert do(p, repo) == []
 
 
 @EACH
-def test_switched_off_it_takes_away_only_its_own(put, profile_of, program):
-    where, before = gateway.PROGRAMS[program], theirs(program)
-    repo = put({where.file: as_written(before, indent=4)})
+@pytest.mark.parametrize("case", ["beside a command of the owner's", "in two entries"])
+def test_a_command_of_its_own_in_two_places_is_left_for_a_person(put, profile_of, program, case):
+    """repofiles can't know which the owner meant. So it changes nothing, says so, and `check` says no."""
+    where = gateway.PROGRAMS[program]
+    beside = {"matcher": "three", "hooks": [{"type": "command", "command": f"sh ./{gateway.SCRIPT}"}, {"type": "command", "command": "./three.sh"}]}
+    mine = as_written({"hooks": {where.event: [beside] if case.startswith("beside") else [gateway.entry(program), gateway.entry(program)]}})
+    repo = put({where.file: mine})
+    p = profile_for(profile_of, program)
+    script, left = Setup(p, repo).steps()
+    assert script.said == f"Add {where.script}" and left.do is None
+    assert left.said.startswith(f"Left {where.file} alone: it names {gateway.SCRIPT} more than once, or beside a command of your own")
+    do(p, repo)
+    repo.git("add", "-A")
+    assert (repo.root / where.file).read_bytes() == mine and found(p, repo, program).state == "fail"
+
+
+@EACH
+def test_switched_off_nothing_is_taken_away(put, profile_of, program):
+    """`write = false` says that the gateway must be gone. `check` says no until it is, `apply` says what is still there,
+    and a person takes it out."""
+    where, before = gateway.PROGRAMS[program], as_written(theirs(program), indent=4)
+    repo = put({where.file: before})
     do(profile_for(profile_of, program), repo)
     repo.git("add", "-A")
-    script = (repo.root / where.script).read_bytes()
-    off = profile_for(profile_of, program, write="false")
+    script, with_it = (repo.root / where.script).read_bytes(), (repo.root / where.file).read_bytes()
+    off, entered = profile_for(profile_of, program, write="false"), f"the entry that names {gateway.SCRIPT} in {where.file}"
+    still = gateway.off(where.title, [where.script, entered])
     said = found(off, repo, program)
-    assert said.state == "fail" and said.fixable and where.script in said.said and where.file in said.said
-    assert do(off, repo) == [f"Remove {where.script}", f"Take the repofiles gateway out of {where.file}"]
-    assert (repo.root / where.file).read_bytes() == as_written(before) and not (repo.root / where.script).exists()
-    assert [kept.read_bytes() for kept in (repo.common / "repofiles" / "before").rglob("*" + gateway.SCRIPT)] == [script]  # what it takes away, it keeps a copy of
-    assert do(off, repo) == [] and found(off, repo, program) is None
+    assert (said.state, said.said, said.fixable) == ("fail", still, False)
+    assert do(off, repo) == [still] and do(off, repo, force=True) == [still]
+    assert (repo.root / where.script).read_bytes() == script and (repo.root / where.file).read_bytes() == with_it  # not a letter is gone
+    (repo.root / where.script).unlink()  # the person takes the script out
+    assert found(off, repo, program).said == gateway.off(where.title, [entered])
+    (repo.root / where.file).write_bytes(before)  # and the entry
+    assert found(off, repo, program).state == "ok" and do(off, repo) == []  # now the answer is yes: it is gone
 
 
 @EACH
 def test_a_copy_that_is_kept_is_never_written_over(put, profile_of, program, monkeypatch):
-    """The folder of kept copies is named by the second. Switched on and off again within one second, both copies must be there
-    afterwards: the owner's file as it was, and the file with the entry in it."""
-    where, mine = gateway.PROGRAMS[program], as_written(theirs(program), indent=4)
-    repo = put({where.file: mine})
+    """The folder of kept copies is named by the second. Two runs within one second must each keep their copy."""
+    repo, where = put({"README.md": "# Project\n"}), gateway.PROGRAMS[program]
     monkeypatch.setattr("repofiles.apply.time.strftime", lambda *_: "2026-12-27-140802")
-    do(profile_for(profile_of, program), repo)
-    with_it = (repo.root / where.file).read_bytes()
-    do(profile_for(profile_of, program, write="false"), repo)
-    before, name = repo.common / "repofiles" / "before", where.file.replace("/", "__")
-    assert (before / "2026-12-27-140802" / name).read_bytes() == mine and (before / "2026-12-27-140802-2" / name).read_bytes() == with_it
-    assert (repo.root / where.file).read_bytes() == as_written(theirs(program))
+    texts = []
+    for keep_out in ('["LICENSE"]', '["LICENSE", "one/"]', '["LICENSE", "two/"]'):
+        do(profile_for(profile_of, program, keep_out=keep_out), repo)
+        texts.append((repo.root / where.script).read_bytes())
+    before, name = repo.common / "repofiles" / "before", where.script.replace("/", "__")
+    assert (before / "2026-12-27-140802" / name).read_bytes() == texts[0] and (before / "2026-12-27-140802-2" / name).read_bytes() == texts[1]
 
 
 @EACH
-def test_a_file_it_made_goes_again_when_nothing_else_is_in_it(put, profile_of, program):
+def test_switched_off_a_file_it_made_stays_too(put, profile_of, program):
     repo, where = put({"README.md": "# Project\n"}), gateway.PROGRAMS[program]
     do(profile_for(profile_of, program), repo)
-    assert do(profile_for(profile_of, program, write="false"), repo) == [f"Remove {where.script}", f"Remove {where.file}: only the repofiles gateway was in it"]
-    assert not (repo.root / where.file).exists() and not (repo.root / where.script).exists()
-    do(profile_for(profile_of, program), repo)
-    (repo.root / where.file).write_bytes(as_written(json.loads(gateway.by_hand(program)) | {"model": "one-of-theirs"}))
-    assert do(profile_for(profile_of, program, write="false"), repo) == [f"Remove {where.script}", f"Take the repofiles gateway out of {where.file}"]
-    assert (repo.root / where.file).read_bytes() == as_written({"model": "one-of-theirs"})
+    off = profile_for(profile_of, program, write="false")
+    assert len(do(off, repo)) == 1 and found(off, repo, program).state == "fail"
+    assert (repo.root / where.file).read_bytes() == gateway.by_hand(program).encode() and (repo.root / where.script).is_file()
+
+
+@EACH
+@pytest.mark.parametrize("mine", [b"{}\n", b'{\r\n    "model": "theirs"\r\n}\r\n'])
+def test_an_owners_file_keeps_its_line_ends_and_is_never_taken_away(put, profile_of, program, mine):
+    where = gateway.PROGRAMS[program]
+    repo = put({where.file: mine})
+    assert do(profile_for(profile_of, program), repo) == [f"Add {where.script}", f"Add the repofiles gateway to {where.file}"]
+    with_it = (repo.root / where.file).read_bytes()
+    assert with_it.count(b"\r\n") == (with_it.count(b"\n") if b"\r\n" in mine else 0)  # the owner's line ends, in every line
+    assert [kept.read_bytes() for kept in (repo.common / "repofiles" / "before").rglob(where.file.replace("/", "__"))] == [mine]
+    do(profile_for(profile_of, program, write="false"), repo)
+    assert (repo.root / where.file).read_bytes() == with_it
 
 
 @EACH
@@ -500,13 +580,12 @@ def test_a_script_somebody_changed_by_hand_is_left_alone(put, profile_of, progra
     script, book, kept = repo.root / where.script, repo.common / "repofiles" / "written.json", repo.common / "repofiles" / "before"
     book.unlink()  # as in a teammate's clone, which never wrote the script itself
     assert do(profile_for(profile_of, program, keep_out='["LICENSE", "private/"]'), repo) == [f"Update {where.script}"]  # only the rules differ
-    left = f"Left {where.script} alone: it isn't as this version of repofiles writes it. To {{}} it and keep a copy: repofiles apply --force"
-    for force, said in [("replace", f"Replace {where.script}, keeping yours in "), ("remove", f"Remove {where.script}, keeping yours in ")]:
-        script.write_text(script.read_text("utf-8").replace("return 2", f"return 0  # so that I can {force} it"), encoding="utf-8", newline="\n")
-        changed, p = script.read_bytes(), profile_for(profile_of, program, write="true" if force == "replace" else "false")
-        assert do(p, repo)[0] == left.format(force) and script.read_bytes() == changed and found(p, repo, program).state == "fail"
-        assert do(p, repo, force=True)[0].startswith(said) and changed in [copy.read_bytes() for copy in kept.rglob("*" + gateway.SCRIPT)]
-        assert not script.exists() if force == "remove" else gateway.unchanged(script.read_text("utf-8"))
+    script.write_text(script.read_text("utf-8").replace("return 2", "return 0  # so that I can go on"), encoding="utf-8", newline="\n")
+    changed, p = script.read_bytes(), profile_for(profile_of, program)
+    assert do(p, repo)[0] == f"Left {where.script} alone: it isn't as this version of repofiles writes it. To replace it and keep a copy: repofiles apply --force"
+    assert script.read_bytes() == changed and found(p, repo, program).state == "fail"
+    assert do(p, repo, force=True)[0].startswith(f"Replace {where.script}, keeping yours in ") and changed in [copy.read_bytes() for copy in kept.rglob("*" + gateway.SCRIPT)]
+    assert gateway.unchanged(script.read_text("utf-8"))
 
 
 @EACH

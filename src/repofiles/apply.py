@@ -1,5 +1,4 @@
-"""Set a repo up from its profile. It never deletes a file of yours, and it never writes over something you changed.
-The one thing it takes away again is its own: the repofiles gateway of a program whose hook the profile switches off."""
+"""Set a repo up from its profile. It never deletes, and it never writes over something you changed."""
 
 from __future__ import annotations
 
@@ -94,6 +93,11 @@ def keep_out(p: Profile, whose: str) -> list[str]:
     return protected
 
 
+def copilot_left(root: Path) -> list[str]:
+    """What is still in a repo of Copilot's gateway: the file that registers it, and its script."""
+    return [name for name in (COPILOT_CONFIG, COPILOT_SCRIPT) if (root / name).exists()]
+
+
 def copilot_files(p: Profile) -> dict[str, str]:
     hook = hook_for(p, "copilot")
     if not hook.get("write"):
@@ -145,7 +149,7 @@ class Setup:
         return path
 
     def aside(self, name: str, path: Path) -> None:
-        """Keep what is in a file before it is written over or taken away. A copy that is kept is never written over."""
+        """Keep what is in a file before it is written again. A copy that is kept is never written over."""
         self.backup.mkdir(parents=True, exist_ok=True)
         kept, n = self.backup / name.replace("/", "__"), 1
         while kept.exists():  # the same file a second time in one run: the first copy is the one from before the run
@@ -166,18 +170,6 @@ class Setup:
             path.write_text(text, "utf-8", newline="\n")
             path.chmod(mode)
             self.wrote[name] = _sum(text)
-            self.note()
-
-        return do
-
-    def drop(self, name: str) -> Callable[[], None]:
-        """Take away a file that repofiles keeps for itself. What was in it is kept, as for a file that is written over."""
-
-        def do() -> None:
-            path = self.inside(name)
-            self.aside(name, path)
-            path.unlink()
-            self.wrote.pop(name, None)
             self.note()
 
         return do
@@ -230,8 +222,9 @@ class Setup:
         return out
 
     def copilot(self) -> list[Step]:
-        if hook_for(self.p, "copilot").get("write") is False and self.inside(COPILOT_CONFIG).exists():
-            return [Step(f"Review and remove {COPILOT_CONFIG} to disable existing Copilot hooks")]
+        if hook_for(self.p, "copilot").get("write") is False:
+            still = copilot_left(self.repo.root)
+            return [Step(gateway.off("Copilot", still))] if still else []
         out = []
         for name, text in copilot_files(self.p).items():
             path = self.inside(name)
@@ -248,59 +241,56 @@ class Setup:
 
     def gateways(self) -> list[Step]:
         """The repofiles gateway for the programs that keep their hooks in a JSON file of the owner's: a script, and one entry in that file.
-        Both are written when the profile switches the hook on, and both are taken away again when it switches the hook off."""
+        Both are written when the profile switches the hook on. When it switches the hook off, nothing is taken away: `apply` says
+        what is still there, and a person takes it out."""
         out = []
         for name, program in gateway.PROGRAMS.items():
             on = hook_for(self.p, name).get("write")
             if on is None:
                 continue
-            text = gateway_script(self.p, name) if on else None
+            if not on:
+                still = gateway.left(self.repo.root, name)
+                out += [Step(gateway.off(program.title, still))] if still else []
+                continue
+            text = gateway_script(self.p, name)
             try:
                 mine = {file: self.inside(file).resolve() for file in (program.script, program.file)}
             except Mistake:
-                if not on:
-                    continue  # repofiles never writes behind a link, so nothing of its own is there to take away
                 raise Mistake(f"The {program.title} gateway can't be written: {program.script} or {program.file} is a link, or lies behind one") from None
             for file, path in mine.items():
-                if on and any(self.inside(f).resolve() == path for f in self.p.get("files.copy", {})):
+                if any(self.inside(f).resolve() == path for f in self.p.get("files.copy", {})):
                     raise Mistake(f"The {program.title} gateway needs {file} for itself. Take it out of files.copy")
-            out += self.script_step(program.script, text) + self.entry_step(name, on)
+            out += self.script_step(program.script, text) + self.entry_step(name)
         return out
 
-    def script_step(self, name: str, text: str | None) -> list[Step]:
-        """Write the gateway's script, or take it away when there is no text. A script that is not as repofiles writes it is left alone:
-        somebody may have changed it by hand."""
+    def script_step(self, name: str, text: str) -> list[Step]:
+        """Write the gateway's script. A script that is not as repofiles writes it is left alone: somebody may have changed it by hand."""
         path = self.inside(name)
         if not path.exists():
-            return [Step(f"Add {name}", self.save(name, text))] if text is not None else []
+            return [Step(f"Add {name}", self.save(name, text))]
         now = path.read_text("utf-8", "replace")
         if now == text:
             return []
-        do = self.save(name, text) if text is not None else self.drop(name)
         if self.wrote.get(name) == _sum(now) or gateway.unchanged(now):
-            return [Step(f"{'Update' if text is not None else 'Remove'} {name}", do)]
+            return [Step(f"Update {name}", self.save(name, text))]
         if self.force:
-            return [Step(f"{'Replace' if text is not None else 'Remove'} {name}, keeping yours in {self.backup}", do)]
-        return [Step(f"Left {name} alone: it isn't as this version of repofiles writes it. To {'replace' if text is not None else 'remove'} it and keep a copy: repofiles apply --force")]
+            return [Step(f"Replace {name}, keeping yours in {self.backup}", self.save(name, text))]
+        return [Step(f"Left {name} alone: it isn't as this version of repofiles writes it. To replace it and keep a copy: repofiles apply --force")]
 
-    def entry_step(self, name: str, on: bool) -> list[Step]:
-        """Put the gateway's entry in the program's own file, or take it out. Everything else in that file is the owner's and stays."""
+    def entry_step(self, name: str) -> list[Step]:
+        """Put the gateway's entry into the program's own file, in place. Every other letter of that file is the owner's and stays."""
         program = gateway.PROGRAMS[name]
         file, path = program.file, self.inside(program.file)
         try:
             now = gateway.read(path)
-            new = gateway.registered(now, name, on)
+            new = gateway.registered(now, name)
         except Mistake as why:
-            if on:
-                return [Step(f"Left {file} alone: it {why}. To switch the gateway on, put this in it yourself:\n" + textwrap.indent(gateway.by_hand(name), "    ").rstrip())]
-            return [Step(f"Left {file} alone: it {why}. Take the entry that names {gateway.SCRIPT} out of it yourself")] if gateway.SCRIPT.encode() in path.read_bytes() else []
+            return [Step(f"Left {file} alone: it {why}. To switch the gateway on, put this in it yourself:\n" + textwrap.indent(gateway.by_hand(name), "    ").rstrip())]
         if new == now:
             return []
-        if new is None:
-            return [Step(f"Remove {file}: only the repofiles gateway was in it", self.drop(file))]
         if now is None:
             return [Step(f"Add {file}", self.save(file, new))]
-        said = f"Take the repofiles gateway out of {file}" if not on else f"Update the repofiles gateway in {file}" if gateway.SCRIPT in now else f"Add the repofiles gateway to {file}"
+        said = f"Update the repofiles gateway in {file}" if gateway.SCRIPT in now else f"Add the repofiles gateway to {file}"
         return [Step(said, self.save(file, new, stat.S_IMODE(path.stat().st_mode)))]
 
     # Git
