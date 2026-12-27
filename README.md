@@ -159,7 +159,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: aabiro/repofiles@a3b621c55e95d44dab52e19b91899897d92ce8c7 # v0.1.3
+      - uses: aabiro/repofiles@92261c19489d8b36b404164ddbfa3541f6213af0 # v0.3.0
         with:
           run: "false"
 ```
