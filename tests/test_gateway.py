@@ -1,5 +1,6 @@
-"""The repofiles gateway for Claude Code, Codex and Gemini CLI: what its script lets through and what it refuses.
+"""The repofiles gateway for Claude Code, Codex and Gemini CLI.
 
+First what its script lets through and what it refuses. Then its one entry in a JSON file the repo's owner may already have.
 The tool calls here are made up from the vendors' documentation. None of the three programs was run.
 """
 
@@ -14,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from repofiles import copilot_hook, gateway, gateway_hook
+from repofiles.schema import Mistake
 
 KEEP_OUT = ["LICENSE", ".github/workflows/", "*.lock", "docs/private/*.md", "straße.md"]
 SECRET = "do-not-repeat-this"  # stands for what an agent writes: the gateway must never print it
@@ -240,3 +242,76 @@ def test_a_script_that_is_gone_refuses_every_call(tmp_path):
     """Python itself ends with code 2 when it can't open a script, and code 2 is what refuses. The docs warn about it."""
     result = subprocess.run([sys.executable, "-I", str(tmp_path / "hooks" / gateway.SCRIPT)], input=b"{}", capture_output=True)
     assert result.returncode == 2 and not result.stdout
+
+
+# The gateway's one entry, in a JSON file that the repo's owner may already have.
+
+EACH = pytest.mark.parametrize("program", list(gateway.PROGRAMS))
+
+
+def theirs(program: str) -> dict:
+    """A file as an owner might keep it: keys before and after `hooks`, hooks of their own, and a letter that is not ASCII."""
+    mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "./mine.sh", "statusMessage": "Prüfe"}]}
+    hooks = {"Stop": [{"hooks": [{"type": "command", "command": "./done.sh"}]}], gateway.PROGRAMS[program].event: [mine], "disabled": ["an-old-hook"]}
+    return {"$schema": "https://example.com/settings.json", "permissions": {"allow": ["Bash(npm test)"], "deny": []}, "hooks": hooks, "model": "one-of-theirs"}
+
+
+def as_written(data: dict, indent: int = 2) -> bytes:
+    return (json.dumps(data, indent=indent, ensure_ascii=False) + "\n").encode()
+
+
+def test_the_entries_are_as_the_vendors_document_them():
+    assert gateway.by_hand("claude") == (
+        '{\n  "hooks": {\n    "PreToolUse": [\n      {\n        "matcher": "*",\n        "hooks": [\n          {\n            "type": "command",\n'
+        '            "command": "python3 -I \\"${CLAUDE_PROJECT_DIR}/.claude/hooks/repofiles_gateway.py\\""\n          }\n        ]\n      }\n    ]\n  }\n}\n'
+    )
+    codex = {"type": "command", "command": 'python3 -I "$(git rev-parse --show-toplevel)/.codex/hooks/repofiles_gateway.py"'}
+    assert json.loads(gateway.by_hand("codex")) == {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [codex]}]}}
+    gemini = {"name": "repofiles-gateway", "type": "command", "command": "python3 -I $GEMINI_PROJECT_DIR/.gemini/hooks/repofiles_gateway.py"}
+    assert json.loads(gateway.by_hand("gemini")) == {"hooks": {"BeforeTool": [{"matcher": "*", "hooks": [gemini]}]}}
+    assert [gateway.PROGRAMS[program].script for program in gateway.PROGRAMS] == [".claude/hooks/repofiles_gateway.py", ".codex/hooks/repofiles_gateway.py", ".gemini/hooks/repofiles_gateway.py"]
+
+
+@EACH
+def test_one_entry_goes_in_and_comes_out_again(program):
+    """Whichever way round, nothing but the gateway's own entry changes."""
+    before, alone = as_written(theirs(program), indent=4).decode(), gateway.by_hand(program)
+    with_it = gateway.registered(before, program, True)
+    assert json.loads(with_it)["hooks"][gateway.PROGRAMS[program].event][-1] == gateway.entry(program)
+    assert gateway.registered(with_it, program, True) == with_it and gateway.registered(with_it, program, False) == as_written(theirs(program)).decode()
+    assert gateway.registered(before, program, False) == before  # nothing of its own is there, so not even the layout changes
+    assert gateway.registered(None, program, True) == alone and gateway.registered(alone, program, False) is None and gateway.registered(None, program, False) is None
+
+
+NOT_AS_DOCUMENTED = [
+    ("", "isn't plain JSON, at line 1, column 1"),
+    ('{"hooks": {},}', "isn't plain JSON, at line 1, column 1"),  # a comma after the last item
+    ('{\n  // mine\n  "hooks": {}\n}', "isn't plain JSON, at line 2, column 3"),  # a comment
+    ('{"model": "a", "model": "b"}', 'has the key "model" twice'),  # one of the two would be lost
+    ('{"limit": NaN}', "isn't plain JSON: it holds NaN"),  # Python reads this, and JSON does not have it
+    ('["hooks"]', "should hold one JSON object"),
+    ('{"hooks": []}', "doesn't keep its hooks the way"),
+    ('{"hooks": {"EVENT": {}}}', "doesn't keep its hooks the way"),
+    ('{"hooks": {"EVENT": ["mine.sh"]}}', "doesn't keep its hooks the way"),
+    ('{"hooks": {"EVENT": [{"matcher": "Bash"}]}}', "doesn't keep its hooks the way"),
+    ('{"hooks": {"EVENT": [{"hooks": ["mine.sh"]}]}}', "doesn't keep its hooks the way"),
+    ("[" * 100_000, "is nested too deeply to read"),
+]
+
+
+@EACH
+@pytest.mark.parametrize(("text", "why"), NOT_AS_DOCUMENTED)
+def test_a_file_that_is_not_as_documented_is_never_written_again(program, text, why):
+    """With the hook switched on or off: no new text comes back, only what is in the way."""
+    for on in (True, False):
+        with pytest.raises(Mistake, match=why):
+            gateway.registered(text.replace("EVENT", gateway.PROGRAMS[program].event), program, on)
+
+
+def test_what_json_cannot_write_again_is_not_written():
+    huge = '{"limit": 1e999}'  # Python reads it as infinity, and would write a word that is no JSON
+    assert gateway.registered(huge, "claude", False) == huge
+    with pytest.raises(Mistake, match="too large to write again"):
+        gateway.registered(huge, "claude", True)
+    half = gateway.registered('{"note": "caf\\u00e9 \\ud83d"}', "claude", True)  # half a pair of surrogates can't be UTF-8, so it stays an escape
+    assert half.isascii() and json.loads(half.encode("utf-8"))["note"] == "café \ud83d"
