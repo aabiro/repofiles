@@ -18,21 +18,54 @@ def matches(path: str, pattern: str) -> bool:
     return fnmatch.fnmatchcase(path, pattern) or ("/" not in pattern and fnmatch.fnmatchcase(path.rsplit("/", 1)[-1], pattern))
 
 
-def target(event: dict, root: Path) -> tuple[Path, Path]:
+def patch_paths(args: object) -> list[str]:
+    """Collect every file header, including both sides of a move. Never run the patch."""
+    if isinstance(args, dict):
+        keys = ("input", "patch", "patchText", "patch_text")
+        if len(args) != 1 or not any(k in args for k in keys):
+            raise ValueError
+        args = next(iter(args.values()))
+    if not isinstance(args, str) or len(args) > LIMIT:
+        raise ValueError
+    lines = args.strip().splitlines()
+    if not lines or lines[0] != "*** Begin Patch" or lines[-1] != "*** End Patch":
+        raise ValueError
+    paths = []
+    for line in lines[1:-1]:
+        if line.startswith("*** "):
+            if line == "*** End of File":
+                continue
+            directive, _, path = line.partition(":")
+            if directive not in ("*** Add File", "*** Update File", "*** Delete File", "*** Move to") or not path.strip():
+                raise ValueError
+            paths.append(path.strip())
+            if len(paths) > 64:
+                raise ValueError
+        elif not paths or (line and not line.startswith((" ", "+", "-", "@@"))):
+            raise ValueError
+    if not paths:
+        raise ValueError
+    return paths
+
+
+def targets(event: dict, root: Path) -> list[tuple[Path, Path]]:
     args = event.get("toolArgs")
-    if isinstance(args, str):
+    if isinstance(args, str) and not args.lstrip().startswith("*** Begin Patch"):
         args = json.loads(args)
-    if not isinstance(args, dict):
-        raise ValueError
-    names = [args[k] for k in ("path", "file_path", "filePath") if k in args]
-    if len(names) != 1 or not isinstance(names[0], str) or not names[0]:
-        raise ValueError
+    if event["toolName"] == "apply_patch":
+        names = patch_paths(args)
+    else:
+        if not isinstance(args, dict):
+            raise ValueError
+        names = [args[k] for k in ("path", "file_path", "filePath") if k in args]
+        if len(names) != 1 or not isinstance(names[0], str) or not names[0]:
+            raise ValueError
     cwd = event.get("cwd", ".")
     if not isinstance(cwd, str):
         raise ValueError
-    path = root / cwd / names[0]
     # Check both the path as written and where a symlink takes it.
-    return Path(os.path.abspath(path)).relative_to(root), path.resolve().relative_to(root)
+    paths = [root / cwd / name for name in names]
+    return [(Path(os.path.abspath(path)).relative_to(root), path.resolve().relative_to(root)) for path in paths]
 
 
 def feedback(path: Path, checks: list[str]) -> dict:
@@ -66,17 +99,23 @@ def handle(event: dict, policy: dict, root: Path, before: bool) -> dict:
         return deny("Missing tool name.") if before else {}
     if before and tool in policy["deny"]:
         return deny("This tool is disabled by the repository profile.")
-    if tool not in EDITS or (before and not policy["protected"]):
+    if (tool not in EDITS and tool != "apply_patch") or (before and not policy["protected"]):
         return {}
     try:
-        name, real = target(event, root)
+        pairs = targets(event, root)
         if before:
-            if any(matches(p.as_posix(), pattern) for p in (name, real) for pattern in policy["protected"]):
+            if any(matches(p.as_posix(), pattern) for pair in pairs for p in pair for pattern in policy["protected"]):
                 return deny("This path is protected by the repository profile.")
             return {}
-        return feedback(root / real, policy["after_edit"])
+        for index, (_, real) in enumerate(pairs, 1):
+            note = feedback(root / real, policy["after_edit"])
+            if note:
+                if len(pairs) > 1:
+                    note["additionalContext"] = f"Patch target {index}. " + note["additionalContext"]
+                return note
+        return {}
     except (ValueError, OSError, RuntimeError):
-        return deny("Cannot verify a single edit path inside this repository.") if before else {}
+        return deny("Cannot verify all edit paths inside this repository.") if before else {}
 
 
 if __name__ == "__main__":
