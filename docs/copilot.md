@@ -46,8 +46,11 @@ into `agents.keep_out`, remove the old key and regenerate any saved packs.
 - `agents.keep_out` covers direct edits made with `edit`, `create`, `write`,
   `str_replace_editor`, `write_file` and `replace_string_in_file`. A bare name
   or glob matches anywhere. A directory ending in `/` includes its contents.
-  The hook checks the requested path and symlink destination. It refuses a call
-  to these tools if it cannot identify one path inside the repo.
+  Directory globs such as `build*/` match whole path components. Matching
+  ignores case on every platform, so `LICENSE` also covers `license`.
+  The editor's read-only `view` command skips edit checks unless the tool
+  itself is denied. The hook checks the requested path and symlink destination.
+  It refuses edits if it cannot identify one path inside the repo.
 - For `apply_patch`, the hook checks every add, update, delete and move path
   before the tool runs. A single protected target blocks the entire patch.
   It accepts a `*** Begin Patch` block as text or in a single `input`, `patch`,
