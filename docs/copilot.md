@@ -11,7 +11,7 @@ Add this table to a profile you use there. Pick only the rules you want.
 ```toml
 [copilot]
 generate_hooks = true
-deny = ["apply_patch"]
+deny = ["bash"]
 protected = [".github/workflows/", ".github/hooks/", "LICENSE", "*.lock"]
 after_edit = ["python-syntax", "trailing-whitespace"]
 ```
@@ -24,7 +24,9 @@ after_edit = ["python-syntax", "trailing-whitespace"]
    files and their contents match the profile. Packed profiles work too.
 4. For Copilot cloud agent, merge the reviewed files into the default branch.
    Start a new task and check the session logs for the expected tool decisions.
-   The same files can also run in compatible Copilot CLI sessions.
+   Check that an ordinary change succeeds and an attempted edit to a harmless
+   protected fixture returns the profile's denial. An unchanged file alone
+   does not prove a hook ran. The same files work in compatible Copilot CLI sessions.
 
 ## What the controls cover
 
@@ -35,13 +37,22 @@ after_edit = ["python-syntax", "trailing-whitespace"]
   or glob matches anywhere. A directory ending in `/` includes its contents.
   The hook checks the requested path and symlink destination. It refuses a call
   to these tools if it cannot identify one path inside the repo.
+- For `apply_patch`, the hook checks every add, update, delete and move path
+  before the tool runs. A single protected target blocks the entire patch.
+  It accepts a `*** Begin Patch` block as text or in a single `input`, `patch`,
+  `patchText` or `patch_text` field, including JSON-encoded arguments.
+  With path protection enabled, unknown formats, patches over 1,048,576
+  characters and patches with more than 64 path headers are denied.
+  To block all patches, include `"apply_patch"` in `deny`.
 - `after_edit` uses `postToolUse` to report a Python syntax error in a UTF-8
   `.py` file or the first line with trailing spaces or tabs. It skips binary
-  files and files over 1 MiB. It never runs edited code or undoes an edit.
+  files and files over 1 MiB. For a patch it reports the first affected file
+  with feedback, counting headers from 1, including move destinations.
+  It never runs edited code or undoes an edit.
 
-A shell command, a patch tool or another tool can change a protected file without
-a direct edit call. Deny those tools by name if needed. A timed-out command hook
-can also miss a call. Keep branch protections, review and CI in place.
+These checks depend on Copilot delivering the tool events. A shell command
+or an unrecognized tool can change a protected file outside the checks.
+Deny those tools by name if needed. A timed-out hook can also miss a call. Keep branch protections, review and CI in place.
 See the [GitHub hook reference](https://docs.github.com/en/copilot/reference/hooks-reference)
 for event formats and runtime limits.
 
