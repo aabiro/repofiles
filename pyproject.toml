@@ -31,6 +31,8 @@ include = ["src", "tests", "docs", "README.md", "LICENSE", "CHANGELOG.md"]
 
 [tool.ruff]
 line-length = 200
+[tool.ruff.per-file-target-version]
+"src/repofiles/gateway_hook.py" = "py39" # it is copied into other repos, where an older Python may run it
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "RUF100"]
