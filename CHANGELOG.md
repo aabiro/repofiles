@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- A profile can now write hooks for GitHub Copilot's agent. Set `copilot.generate_hooks = true`, and `repofiles apply` writes `.github/hooks/repofiles.json` and `.github/hooks/repofiles.py`. Copilot asks the hook before each tool call. It is off until you switch it on.
+- The hook refuses an edit to any file in `agents.keep_out`, whether it comes as a direct edit or inside a patch. `agents.keep_out` is now one list for two things: the "Ask before changing" part of `AGENTS.md`, and this refusal.
+- `copilot.deny` names tools that Copilot may not use at all. `copilot.after_edit` reports Python syntax errors and trailing whitespace after an edit.
+- `repofiles check` says when the hooks it wrote are missing or no longer match the profile.
+- The README shows how to check a pull request with GitHub Actions, and which rules reach an agent in which place. `docs/copilot.md` explains the hooks and what they do not cover.
+
 ## 0.1.3
 
 - The README draws `~/.repofiles` as a tree.
