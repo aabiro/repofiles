@@ -4,13 +4,13 @@ The repofiles gateway is a hook that an agent program asks before a tool call.
 It can refuse the call. This page is about three programs: Claude Code, the
 Codex CLI and Gemini CLI. GitHub Copilot's agent has [a page of its own](copilot.md).
 
-**Tried against one of the three so far.** These hooks follow what Anthropic,
-OpenAI and Google document on their own pages, read in December 2026. The tests
-feed the hook made-up tool calls in the documented shape. The hook for Claude
-Code was also tried against the program itself, Claude Code 2.1.358 on Linux.
-It refused an edit to a protected file, a new file in a protected folder and an
-edit to its own entry, and it let an ordinary edit through. The hooks for Codex
-and Gemini CLI have not been run with those programs yet. Try a hook in a test
+**Tried once against each program.** These hooks follow what Anthropic, OpenAI
+and Google document on their own pages, read in December 2026. The tests feed
+the hook made-up tool calls in the documented shape. Each hook was also tried
+against the program itself, on Linux, in a scratch repo with made-up files:
+Claude Code 2.1.358, Codex CLI 0.179.0 and Gemini CLI 0.72.1. Each refused an
+edit to a protected file with the hook's own sentence and let an ordinary edit
+through. Other versions and other systems were not tried. Try a hook in a test
 repo first, as described below.
 
 ## Switch one on
@@ -123,10 +123,12 @@ write = true
 - **Other programs read this file.** GitHub Copilot's command line program and
   Grok Build both run the hooks in `.claude/settings.json`. So this entry can be
   run by a program it was not written for. The script lets through every call
-  it cannot read, so that it does not stop their work. The entry finds the
-  script through `CLAUDE_PROJECT_DIR`. Grok Build's page says it sets that
-  variable. GitHub's page does not say, so the entry asks Git for the top of
-  the repo when the variable is missing.
+  it cannot read, so that it does not stop their work. Copilot's program names
+  the file in a field of its own, `path`, so this hook lets its edits through.
+  To guard them, switch on Copilot's own hook too. The entry finds the script
+  through `CLAUDE_PROJECT_DIR`. Grok Build's page says it sets that variable,
+  and Copilot's program 1.0.126 set it in a trial. For a program that does not,
+  the entry asks Git for the top of the repo.
 
 ## Codex CLI
 
@@ -147,7 +149,9 @@ write = true
 - **Once, for each developer.** Codex loads `.codex/hooks.json` only in a
   project the developer trusts. It then skips a new or changed hook until the
   developer has reviewed and trusted it in `/hooks`. Until then nothing is
-  refused, and `repofiles check` cannot see whether that was done.
+  refused, and `repofiles check` cannot see whether that was done. For a run
+  that nobody watches, Codex has the flag `--dangerously-bypass-hook-trust`,
+  which runs a hook without that review. The trial used it.
 - **It needs Git.** The entry finds the top of the repo with
   `git rev-parse --show-toplevel`, as the example on OpenAI's page does.
 - **When the hook fails.** OpenAI's changelog says a failed hook stops the call
@@ -176,7 +180,11 @@ write = true
   meets a hook from a project, and again when the hook's name or command
   changes. Then it runs the hook. If you switched on its Trusted Folders
   feature, the folder must be trusted too, or Gemini CLI does not read
-  `.gemini/settings.json` at all.
+  `.gemini/settings.json` at all. Gemini CLI 0.72.1 did not start a run with
+  `-p` in a folder that was not trusted.
+- **How a refusal looks.** Gemini CLI shows a warning that the hook
+  `repofiles-gateway` failed. The call is refused all the same, and the agent
+  is given the hook's sentence.
 - **Start at the top of the repo.** Gemini CLI reads `.gemini/settings.json`
   from the folder it is started in.
 - **When the hook fails.** Any exit code other than 0 and 2 gives a warning, and
@@ -208,7 +216,7 @@ write = true
   their settings from the folder a session starts in. Started below the top of
   the repo, they do not run the hook.
 - **The command in the entry.** It starts `python3` through the program's own
-  shell. That was tried with Claude Code on Linux, and on no other system. A
+  shell. That was tried with all three programs on Linux, and on no other system. A
   Windows computer does not always have Python under the name `python3`, and
   then the hook fails as described above.
 - **Paths outside the repo.** They are let through. Claude Code keeps a scratch

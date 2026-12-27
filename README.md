@@ -127,14 +127,14 @@ deny_tools = ["WebFetch"]
 
 | Program | Table | What `apply` writes | Runs in the vendor's cloud | What a developer does once |
 |---|---|---|---|---|
-| GitHub Copilot's agent | `copilot` | Two files in `.github/hooks/` | Yes | Merges the two files into the default branch |
+| GitHub Copilot's agent | `copilot` | Two files in `.github/hooks/` | Yes | Merges the two files into the default branch. For its command line program: trusts the folder |
 | Claude Code | `claude` | A script in `.claude/hooks/`, and one entry in `.claude/settings.json` | In a session on one repo | Accepts the workspace trust dialog |
 | Codex CLI | `codex` | A script in `.codex/hooks/`, and one entry in `.codex/hooks.json` | No | Trusts the hook in `/hooks` |
 | Gemini CLI | `gemini` | A script in `.gemini/hooks/`, and one entry in `.gemini/settings.json` | Google's pages don't say | Reads the warning it shows for a new hook |
 
 In the three JSON files, `apply` adds its one entry and leaves everything else of yours where it is. There, `write = false` takes the entry and the script out again. A hook judges the edits an agent makes with its file tools. A shell command can still change a protected file.
 
-The hooks for Claude Code, Codex and Gemini CLI follow the vendors' documentation of December 2026. The one for Claude Code was tried against Claude Code itself. The other two have not been tried against their programs yet. In all three a hook that fails lets the call through. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
+The hooks follow the vendors' documentation of December 2026. Each was tried once against the program itself, on Linux: Claude Code 2.1.358, Codex CLI 0.179.0, Gemini CLI 0.72.1 and GitHub Copilot's command line program 1.0.126. Copilot cloud agent was not tried. In Claude Code, Codex and Gemini CLI a hook that fails lets the call through. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
 
 `repofiles lock` closes `~/.repofiles`, so an agent can't change your rules by accident. `lock --hard` needs your password to undo.
 

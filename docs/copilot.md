@@ -49,6 +49,14 @@ into `agents.keep_out`, remove the old key and regenerate any saved packs.
    Check that an ordinary change succeeds and an attempted edit to a harmless
    protected fixture returns the profile's denial. An unchanged file alone
    does not prove a hook ran. The same files work in compatible Copilot CLI sessions.
+5. For Copilot's command line program, trust the folder. It runs a repo's hooks
+   only in a folder you have trusted. In any other folder it skips them and
+   says so in a warning, and nothing is refused.
+
+Version 1.0.126 of the command line program was tried in a scratch repo with
+made-up files. In a trusted folder it refused an edit to a protected path with
+the profile's denial and let an ordinary edit through. In a folder that was not
+trusted, the same edit went through. Copilot cloud agent was not tried.
 
 ## What the controls cover
 
