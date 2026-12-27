@@ -6,16 +6,18 @@ from pathlib import Path
 
 import pytest
 
-from repofiles.apply import COPILOT_CONFIG, COPILOT_SCRIPT, Setup
+from repofiles.apply import COPILOT_CONFIG, COPILOT_SCRIPT, Setup, agents_text, copilot_files
 from repofiles.check import check
 from repofiles.profile import Profile, pack, unpack
 from repofiles.repo import Repo
 from repofiles.schema import Mistake
 
-PROFILE = """[copilot]
+PROFILE = """[agents]
+keep_out = [".github/workflows/", "LICENSE", "*.lock"]
+
+[copilot]
 generate_hooks = true
 deny = ["bash", "apply_patch"]
-protected = [".github/workflows/", "LICENSE", "*.lock"]
 after_edit = ["python-syntax", "trailing-whitespace"]
 """
 
@@ -59,10 +61,42 @@ def test_opt_in(put, profile_of):
         Setup(profile_of("[copilot]\ngenerate_hooks = true"), repo).steps()
 
 
-@pytest.mark.parametrize("entry", ['deny = ["*"]', 'protected = ["../x"]', 'protected = ["/tmp"]', 'after_edit = ["shell"]', 'generate_hooks = "yes"'])
+@pytest.mark.parametrize("entry", ['deny = ["*"]', 'after_edit = ["shell"]', 'generate_hooks = "yes"'])
 def test_invalid_policy(profile_of, entry):
     with pytest.raises(Mistake, match="copilot"):
         profile_of(f"[copilot]\n{entry}")
+
+
+def test_one_list_for_instructions_and_hooks(profile_of, put, tmp_path):
+    p = profile_of('extends = ["agents"]\n[agents]\nkeep_out = ["private/"]\n[copilot]\ngenerate_hooks = true')
+    rules = agents_text(p)
+    generated = copilot_files(p)
+    config = json.loads(generated[COPILOT_CONFIG])["hooks"]
+    assert list(config) == ["preToolUse"]
+    policy = json.loads(config["preToolUse"][0]["env"]["REPOFILES_COPILOT"])
+    assert policy["protected"] == p.get("agents.keep_out")
+    for path in ("LICENSE", "private/"):
+        assert f"- `{path}`" in rules and path in policy["protected"]
+    saved = tmp_path / "pack.json"
+    saved.write_text(pack(p))
+    assert copilot_files(unpack(saved)) == generated
+    repo = put(generated)
+    assert copilot_state(p, repo) == "ok"
+    assert run_hook(repo.root, "pre", "edit", {"path": "private/note.txt"})["permissionDecision"] == "deny"
+    assert copilot_state(profile_of('[agents]\nkeep_out = ["other/"]\n[copilot]\ngenerate_hooks = true'), repo) == "fail"
+
+
+def test_old_preview_key_gives_migration_advice(profile_of):
+    with pytest.raises(Mistake, match="agents.keep_out"):
+        profile_of('[copilot]\nprotected = ["LICENSE"]')
+
+
+@pytest.mark.parametrize("path", ["../x", "/tmp", "a//b", ""])
+def test_validate_shared_paths_only_when_hooks_enabled(profile_of, path):
+    profile_of(f'[agents]\nkeep_out = ["{path}"]', "parent")
+    assert not copilot_files(profile_of('extends = ["parent"]'))
+    with pytest.raises(Mistake, match="agents.keep_out"):
+        copilot_files(profile_of('extends = ["parent"]\n[copilot]\ngenerate_hooks = true'))
 
 
 def test_check_and_refresh(installed, profile_of, tmp_path):
