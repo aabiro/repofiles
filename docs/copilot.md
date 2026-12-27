@@ -1,7 +1,8 @@
 # Copilot agent hooks
 
 The repofiles gateway is a hook that an agent program asks before each tool call.
-This page is about the first one, for GitHub Copilot's agent.
+This page is about the first one, for GitHub Copilot's agent. The hooks for
+Claude Code, Codex and Gemini CLI have [a page of their own](agents.md).
 
 Use a profile to stop specific Copilot tool calls or give feedback after an edit.
 This is off by default. Local Git hooks still run at commit or push time.
@@ -11,7 +12,8 @@ GitHub Actions workflows and repository permissions stay as they are.
 
 Use the same `agents.keep_out` list for agent instructions and Copilot hooks.
 If you already have an `[agents]` table, keep it and add any missing paths.
-`agents.keep_out` and `agents.after_edit` hold for every agent program.
+`agents.keep_out` holds for every agent program. `agents.after_edit` is not
+Copilot's own either, but so far only this hook reads it.
 Only the table `[agents.hooks.copilot]` is Copilot's own. It switches the
 hook on, and it can name Copilot tools to deny.
 

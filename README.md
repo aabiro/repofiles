@@ -115,9 +115,24 @@ keep_out = ["migrations/", "LICENSE"]
 
 [agents.hooks.copilot]
 write = true
+
+[agents.hooks.claude]
+write = true
+deny_tools = ["WebFetch"]
 ```
 
-`agents.keep_out` is one list for both: it is the "Ask before changing" part of `AGENTS.md`, and the hook refuses an edit to those paths. The settings in `[agents]` hold for every agent program. What belongs to one program has a table of its own. The first is for GitHub Copilot's agent, also in GitHub's cloud. It is off until you switch it on. [What it covers, and what it doesn't](docs/copilot.md)
+`agents.keep_out` is one list for both: it is the "Ask before changing" part of `AGENTS.md`, and each hook refuses an edit to those paths. `deny_tools` names tools that one program may not use at all. Each program has a table of its own, and its hook is off until you switch it on.
+
+| Program | Table | What `apply` writes | Runs in the vendor's cloud | What a developer does once |
+|---|---|---|---|---|
+| GitHub Copilot's agent | `copilot` | Two files in `.github/hooks/` | Yes | Merges the two files into the default branch |
+| Claude Code | `claude` | A script in `.claude/hooks/`, and one entry in `.claude/settings.json` | In a session on one repo | Accepts the workspace trust dialog |
+| Codex CLI | `codex` | A script in `.codex/hooks/`, and one entry in `.codex/hooks.json` | No | Trusts the hook in `/hooks` |
+| Gemini CLI | `gemini` | A script in `.gemini/hooks/`, and one entry in `.gemini/settings.json` | Google's pages don't say | Reads the warning it shows for a new hook |
+
+In the three JSON files, `apply` adds its one entry and leaves everything else of yours where it is. There, `write = false` takes the entry and the script out again. A hook judges the edits an agent makes with its file tools. A shell command can still change a protected file.
+
+The hooks for Claude Code, Codex and Gemini CLI follow the vendors' documentation of December 2026. They have not been tried against those programs yet, and in all three a hook that fails lets the call through. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
 
 `repofiles lock` closes `~/.repofiles`, so an agent can't change your rules by accident. `lock --hard` needs your password to undo.
 
