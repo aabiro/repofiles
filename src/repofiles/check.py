@@ -313,12 +313,12 @@ def _block(p, repo, files):
     return ("ok", "") if now == agents_block(p) else ("fail", "The rules in AGENTS.md are out of date", True)
 
 
-@rule("copilot.generate_hooks")
+@rule("agents.hooks.copilot")
 def _copilot(p, repo, files):
-    from repofiles.apply import COPILOT_CONFIG, copilot_files
+    from repofiles.apply import COPILOT_CONFIG, copilot_files, hook_for
     from repofiles.schema import Mistake
 
-    if p.get("copilot.generate_hooks") is False and (repo.root / COPILOT_CONFIG).exists():
+    if hook_for(p, "copilot").get("write") is False and (repo.root / COPILOT_CONFIG).exists():
         return ("fail", f"Review and remove {COPILOT_CONFIG} to disable existing Copilot hooks")
     try:
         expected = copilot_files(p)

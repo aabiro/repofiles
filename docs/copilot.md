@@ -1,5 +1,8 @@
 # Copilot agent hooks
 
+The repofiles gateway is a hook that an agent program asks before each tool call.
+This page is about the first one, for GitHub Copilot's agent.
+
 Use a profile to stop specific Copilot tool calls or give feedback after an edit.
 This is off by default. Local Git hooks still run at commit or push time.
 GitHub Actions workflows and repository permissions stay as they are.
@@ -8,21 +11,27 @@ GitHub Actions workflows and repository permissions stay as they are.
 
 Use the same `agents.keep_out` list for agent instructions and Copilot hooks.
 If you already have an `[agents]` table, keep it and add any missing paths.
-Enable generation separately in `[copilot]`.
+`agents.keep_out` and `agents.after_edit` hold for every agent program.
+Only the table `[agents.hooks.copilot]` is Copilot's own. It switches the
+hook on, and it can name Copilot tools to deny.
 
 ```toml
 [agents]
 keep_out = [".github/workflows/", ".github/hooks/", "LICENSE", "*.lock"]
-
-[copilot]
-generate_hooks = true
-deny = ["bash"]
 after_edit = ["python-syntax", "trailing-whitespace"]
+
+[agents.hooks.copilot]
+write = true
+deny_tools = ["bash"]
 ```
 
 With `agents.write` enabled, the agent instructions ask before changes to these
 paths. With Copilot hooks enabled, matching edits are denied. The hook works
 even if `agents.write` is off. Inherited paths count too.
+
+If you wrote a profile for version 0.2.0, its `[copilot]` table still works
+and means the same: `generate_hooks` is `write`, `deny` is `deny_tools`, and
+`after_edit` is `agents.after_edit`. Say each thing once, in one spelling.
 
 If you tried the development version, move any `copilot.protected` entries
 into `agents.keep_out`, remove the old key and regenerate any saved packs.
@@ -41,7 +50,7 @@ into `agents.keep_out`, remove the old key and regenerate any saved packs.
 
 ## What the controls cover
 
-- `deny` blocks exact, case-sensitive tool names in `preToolUse`. To block
+- `deny_tools` blocks exact, case-sensitive tool names in `preToolUse`. To block
   every call to the Bash tool, add `"bash"`. That may also prevent running tests.
 - `agents.keep_out` covers direct edits made with `edit`, `create`, `write`,
   `str_replace_editor`, `write_file` and `replace_string_in_file`. A bare name
@@ -57,8 +66,8 @@ into `agents.keep_out`, remove the old key and regenerate any saved packs.
   `patchText` or `patch_text` field, including JSON-encoded arguments.
   With path protection enabled, unknown formats, patches over 1,048,576
   characters and patches with more than 64 path headers are denied.
-  To block all patches, include `"apply_patch"` in `deny`.
-- `after_edit` uses `postToolUse` to report a Python syntax error in a UTF-8
+  To block all patches, include `"apply_patch"` in `deny_tools`.
+- `agents.after_edit` uses `postToolUse` to report a Python syntax error in a UTF-8
   `.py` file or the first line with trailing spaces or tabs. It skips binary
   files and files over 1 MiB. For a patch it reports the first affected file
   with feedback, counting headers from 1, including move destinations.
@@ -77,7 +86,7 @@ If a file differs from the expected output and this clone has no record of
 writing its current contents, repofiles stops even with `--force`. Back up and
 review that file before moving it aside and regenerating the pair.
 
-To turn the hooks off, set `generate_hooks = false` and remove the two generated
+To turn the hooks off, set `write = false` and remove the two generated
 files in a reviewed change. Repofiles never deletes them. With that explicit
 setting, `repofiles check` flags a remaining registration file. Changing the
 profile alone leaves existing hooks active until you remove their registration.

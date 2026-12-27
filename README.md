@@ -105,6 +105,20 @@ They live in `.git/hooks`, which Git never pushes. So each clone, on each comput
 
 `apply` keeps a block in `AGENTS.md`, which most coding agents read, and points `CLAUDE.md` to it. The Git rules, commands and limits in that block come from the same settings the hooks check. Change one setting, and the rule and the check change together. What you wrote in those files stays.
 
+### The repofiles gateway
+
+A rule in `AGENTS.md` asks. The gateway can refuse. It is a hook, written from the same profile, that the agent program asks before each tool call:
+
+```toml
+[agents]
+keep_out = ["migrations/", "LICENSE"]
+
+[agents.hooks.copilot]
+write = true
+```
+
+`agents.keep_out` is one list for both: it is the "Ask before changing" part of `AGENTS.md`, and the hook refuses an edit to those paths. The settings in `[agents]` hold for every agent program. What belongs to one program has a table of its own. The first is for GitHub Copilot's agent, also in GitHub's cloud. It is off until you switch it on. [What it covers, and what it doesn't](docs/copilot.md)
+
 `repofiles lock` closes `~/.repofiles`, so an agent can't change your rules by accident. `lock --hard` needs your password to undo.
 
 ## GitHub settings
@@ -159,10 +173,10 @@ The action runs `repofiles check --pack .github/repofiles.json`. It checks the f
 | Where | What happens |
 | --- | --- |
 | In your clone | A coding agent that runs Git normally triggers the hooks you installed there. |
-| In a cloud workspace | Commit `AGENTS.md` so agents that read it see your instructions. `agents.keep_out` asks them to check with you before editing a file. It cannot block a write. |
+| In a cloud workspace | Commit `AGENTS.md` so agents that read it see your instructions. `agents.keep_out` asks them to check with you before editing a file. On its own it cannot block a write. With a hook switched on, GitHub Copilot's agent is refused. |
 | On a pull request | The runner uses the committed pack. It skips local Git configuration and the generated `AGENTS.md` block comparison. A detached checkout also skips branch name checks. |
 
-`github.actions.enabled` switches Actions for the whole repository. GitHub manages [Copilot cloud agent access](https://docs.github.com/en/copilot/how-tos/manage-your-account/manage-policies) separately. [Copilot hooks](https://docs.github.com/en/copilot/reference/hooks-reference) in `.github/hooks/` can deny tool calls during a session. The Git hooks installed by `repofiles apply` live in `.git/hooks/` and stay in that clone.
+`github.actions.enabled` switches Actions for the whole repository. GitHub manages [Copilot cloud agent access](https://docs.github.com/en/copilot/how-tos/manage-your-account/manage-policies) separately. [Copilot hooks](https://docs.github.com/en/copilot/reference/hooks-reference) in `.github/hooks/` can deny tool calls during a session, and `repofiles apply` writes them when your profile [switches them on](docs/copilot.md). The Git hooks installed by `repofiles apply` live in `.git/hooks/` and stay in that clone.
 
 ## Share profiles
 

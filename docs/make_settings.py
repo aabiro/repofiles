@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from repofiles.schema import CHECK_KEYS, GITHUB_ACTIONS, GITHUB_REPO, GITHUB_SECURITY, RULESET, SETTINGS
+from repofiles.schema import CHECK_KEYS, GITHUB_ACTIONS, GITHUB_REPO, GITHUB_SECURITY, HOOK_KEYS, RULESET, SETTINGS
 
 PAGE = Path(__file__).parent / "settings.md"
 
@@ -39,6 +39,32 @@ def text() -> str:
     }
     out += ["### One check", "", "```toml", "[checks.test]", 'run = "python -m pytest -q"', 'when = ["pre-push", "ci"]', "minutes = 5", "```", "", "| Setting | Kind | What it does |", "|---|---|---|"]
     out += [f"| `{k}` | {v} | {more[k]} |" for k, v in CHECK_KEYS.items()]
+    hook = {
+        "write": "Write this program's hook files into the repo. Off until you switch it on",
+        "deny_tools": "Tools this program may not use at all. Exact names, in the program's own spelling",
+    }
+    out += [
+        "",
+        "### Agent hooks",
+        "",
+        "```toml",
+        "[agents]",
+        'keep_out = [".github/workflows/", "LICENSE"]',
+        'after_edit = ["python-syntax"]',
+        "",
+        "[agents.hooks.copilot]",
+        "write = true",
+        'deny_tools = ["bash"]',
+        "```",
+        "",
+        "These settings are the repofiles gateway. `agents.keep_out` and `agents.after_edit` hold for every agent program. What belongs to one program has a table of its own under `agents.hooks`. "
+        "So far there is one: `copilot`, for [GitHub Copilot's agent](copilot.md).",
+        "",
+        "| Setting | Kind | What it does |",
+        "|---|---|---|",
+    ]
+    out += [f"| `{k}` | {v} | {hook[k]} |" for k, v in HOOK_KEYS.items()]
+    out += ["", "Version 0.2.0 wrote these under `[copilot]`, as `generate_hooks`, `deny` and `after_edit`. That spelling still works and means the same."]
     out += [
         "",
         "### Rulesets",

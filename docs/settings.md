@@ -85,16 +85,10 @@ Tables add up when profiles are put together, lists get longer, and for everythi
 | `agents.write` | yes/no | Keep a block of rules in AGENTS.md | apply |
 | `agents.claude` | yes/no | Keep a CLAUDE.md that points to AGENTS.md | apply |
 | `agents.read_first` | list | Pages an agent reads before it starts | check, agents |
-| `agents.keep_out` | list | Paths to ask about in AGENTS.md and block with opt-in Copilot hooks | agents, apply, check |
+| `agents.keep_out` | list | Paths to ask about in AGENTS.md, and to refuse in the hooks you switch on | agents, apply, check |
+| `agents.after_edit` | list | What an agent hears back after an edit: `python-syntax`, `trailing-whitespace` | apply, check |
+| `agents.hooks` | table | Hooks an agent program asks before each tool call, one table for each program. See Agent hooks below | apply, check |
 | `agents.max_words` | number | Longest AGENTS.md, in words | check |
-
-## Copilot
-
-| Setting | Kind | What it does | Used by |
-|---|---|---|---|
-| `copilot.generate_hooks` | yes/no | Generate [Copilot agent hooks](copilot.md) in .github/hooks (off by default) | apply, check |
-| `copilot.deny` | list | Exact tool names to deny before use | apply, check |
-| `copilot.after_edit` | list | Feedback after edits (python-syntax, trailing-whitespace) | apply, check |
 
 ## CI
 
@@ -148,6 +142,27 @@ minutes = 5
 | `folder` | text | Run it in this folder |
 | `minutes` | number | Time limit. The default is 10 |
 | `about` | text | A note for people and agents |
+
+### Agent hooks
+
+```toml
+[agents]
+keep_out = [".github/workflows/", "LICENSE"]
+after_edit = ["python-syntax"]
+
+[agents.hooks.copilot]
+write = true
+deny_tools = ["bash"]
+```
+
+These settings are the repofiles gateway. `agents.keep_out` and `agents.after_edit` hold for every agent program. What belongs to one program has a table of its own under `agents.hooks`. So far there is one: `copilot`, for [GitHub Copilot's agent](copilot.md).
+
+| Setting | Kind | What it does |
+|---|---|---|
+| `write` | yes/no | Write this program's hook files into the repo. Off until you switch it on |
+| `deny_tools` | list | Tools this program may not use at all. Exact names, in the program's own spelling |
+
+Version 0.2.0 wrote these under `[copilot]`, as `generate_hooks`, `deny` and `after_edit`. That spelling still works and means the same.
 
 ### Rulesets
 

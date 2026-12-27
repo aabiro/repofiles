@@ -14,6 +14,16 @@ from repofiles.schema import Mistake
 
 PROFILE = """[agents]
 keep_out = [".github/workflows/", "LICENSE", "*.lock"]
+after_edit = ["python-syntax", "trailing-whitespace"]
+
+[agents.hooks.copilot]
+write = true
+deny_tools = ["bash", "apply_patch"]
+"""
+
+# The same settings as version 0.2.0 wrote them.
+OLD_PROFILE = """[agents]
+keep_out = [".github/workflows/", "LICENSE", "*.lock"]
 
 [copilot]
 generate_hooks = true
@@ -49,26 +59,39 @@ def run_hook(root: Path, phase: str, tool: str, args: object, cwd: Path | None =
 
 
 def copilot_state(p: Profile, repo: Repo) -> str | None:
-    return next((r.state for r in check(p, repo) if r.name == "copilot.generate_hooks"), None)
+    return next((r.state for r in check(p, repo) if r.name == "agents.hooks.copilot"), None)
 
 
 def test_opt_in(put, profile_of):
     repo = put({"README.md": "# Project\n"})
-    p = profile_of('[copilot]\ndeny = ["bash"]')
+    p = profile_of('[agents.hooks.copilot]\ndeny_tools = ["bash"]')
     assert not Setup(p, repo).steps()
     assert copilot_state(p, repo) is None
     with pytest.raises(Mistake, match="before generating"):
-        Setup(profile_of("[copilot]\ngenerate_hooks = true"), repo).steps()
+        Setup(profile_of("[agents.hooks.copilot]\nwrite = true"), repo).steps()
 
 
-@pytest.mark.parametrize("entry", ['deny = ["*"]', 'after_edit = ["shell"]', 'generate_hooks = "yes"'])
-def test_invalid_policy(profile_of, entry):
-    with pytest.raises(Mistake, match="copilot"):
-        profile_of(f"[copilot]\n{entry}")
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ('[agents.hooks.copilot]\ndeny_tools = ["*"]', "exact tool names"),
+        ('[agents]\nafter_edit = ["shell"]', "agents.after_edit takes"),
+        ('[agents.hooks.copilot]\nwrite = "yes"', "write should be a yes/no"),
+        ('[agents.hooks.copilot]\ndeny = ["bash"]', "takes write and deny_tools, not 'deny'"),
+        ("[agents.hooks.claude]\nwrite = true", "copilot, not for 'claude'"),
+        ("[agents.hooks]\ncopilot = true", "should be a table"),
+        ('[copilot]\ndeny = ["*"]', "exact tool names"),
+        ('[copilot]\nafter_edit = ["shell"]', "agents.after_edit takes"),
+        ('[copilot]\ngenerate_hooks = "yes"', "write should be a yes/no"),
+    ],
+)
+def test_invalid_policy(profile_of, text, said):
+    with pytest.raises(Mistake, match=said):
+        profile_of(text)
 
 
 def test_one_list_for_instructions_and_hooks(profile_of, put, tmp_path):
-    p = profile_of('extends = ["agents"]\n[agents]\nkeep_out = ["private/"]\n[copilot]\ngenerate_hooks = true')
+    p = profile_of('extends = ["agents"]\n[agents]\nkeep_out = ["private/"]\n[agents.hooks.copilot]\nwrite = true')
     rules = agents_text(p)
     generated = copilot_files(p)
     config = json.loads(generated[COPILOT_CONFIG])["hooks"]
@@ -83,7 +106,7 @@ def test_one_list_for_instructions_and_hooks(profile_of, put, tmp_path):
     repo = put(generated)
     assert copilot_state(p, repo) == "ok"
     assert run_hook(repo.root, "pre", "edit", {"path": "private/note.txt"})["permissionDecision"] == "deny"
-    assert copilot_state(profile_of('[agents]\nkeep_out = ["other/"]\n[copilot]\ngenerate_hooks = true'), repo) == "fail"
+    assert copilot_state(profile_of('[agents]\nkeep_out = ["other/"]\n[agents.hooks.copilot]\nwrite = true'), repo) == "fail"
 
 
 def test_old_preview_key_gives_migration_advice(profile_of):
@@ -91,12 +114,52 @@ def test_old_preview_key_gives_migration_advice(profile_of):
         profile_of('[copilot]\nprotected = ["LICENSE"]')
 
 
+def test_the_old_copilot_table_means_the_same(profile_of, tmp_path):
+    """Version 0.2.0 kept these settings under [copilot]. The same settings must give the same two files, byte for byte."""
+    new, old = profile_of(PROFILE, "new"), profile_of(OLD_PROFILE, "old")
+    assert copilot_files(new) and copilot_files(old) == copilot_files(new)
+    assert old.settings == new.settings
+    saved = tmp_path / "pack-from-0.2.0.json"  # a pack that 0.2.0 saved has the old names in it
+    settings = {"agents.keep_out": [".github/workflows/", "LICENSE", "*.lock"], "copilot.generate_hooks": True, "copilot.deny": ["bash", "apply_patch"]}
+    settings["copilot.after_edit"] = ["python-syntax", "trailing-whitespace"]
+    saved.write_text(json.dumps({"repofiles_pack": 1, "profiles": ["old"], "fingerprint": "0", "settings": settings}))
+    assert copilot_files(unpack(saved)) == copilot_files(new)
+
+
+@pytest.mark.parametrize(
+    "twice",
+    [
+        '[agents]\nafter_edit = ["python-syntax"]\n[copilot]\nafter_edit = ["python-syntax"]',
+        "[agents.hooks.copilot]\nwrite = true\n[copilot]\ngenerate_hooks = true",
+        '[agents.hooks.copilot]\ndeny_tools = ["bash"]\n[copilot]\ndeny = ["view"]',
+    ],
+)
+def test_a_setting_is_said_once(profile_of, twice):
+    with pytest.raises(Mistake, match="Say it once"):
+        profile_of(twice)
+
+
+def test_both_spellings_add_up_across_profiles(profile_of):
+    profile_of('[copilot]\ngenerate_hooks = true\ndeny = ["bash"]', "parent")
+    p = profile_of('extends = ["parent"]\n[agents.hooks.copilot]\ndeny_tools = ["view"]')
+    assert p.get("agents.hooks") == {"copilot": {"write": True, "deny_tools": ["bash", "view"]}}
+    assert not copilot_files(profile_of('extends = ["parent"]\n[agents.hooks.copilot]\nwrite = false', "off"))
+
+
+def test_replace_knows_the_new_names(profile_of):
+    profile_of('[agents]\nafter_edit = ["python-syntax"]', "parent")
+    p = profile_of('extends = ["parent"]\nreplace = ["copilot.after_edit"]\n[copilot]\nafter_edit = ["trailing-whitespace"]')
+    assert p.get("agents.after_edit") == ["trailing-whitespace"]
+    with pytest.raises(Mistake, match="Name agents.hooks instead"):
+        profile_of('replace = ["copilot.deny"]\n[copilot]\ndeny = ["bash"]', "other")
+
+
 @pytest.mark.parametrize("path", ["../x", "/tmp", "a//b", ""])
 def test_validate_shared_paths_only_when_hooks_enabled(profile_of, path):
     profile_of(f'[agents]\nkeep_out = ["{path}"]', "parent")
     assert not copilot_files(profile_of('extends = ["parent"]'))
     with pytest.raises(Mistake, match="agents.keep_out"):
-        copilot_files(profile_of('extends = ["parent"]\n[copilot]\ngenerate_hooks = true'))
+        copilot_files(profile_of('extends = ["parent"]\n[agents.hooks.copilot]\nwrite = true'))
 
 
 def test_check_and_refresh(installed, profile_of, tmp_path):
@@ -107,13 +170,13 @@ def test_check_and_refresh(installed, profile_of, tmp_path):
     saved = tmp_path / "pack.json"
     saved.write_text(pack(p))
     assert copilot_state(unpack(saved), repo) == "ok"
-    new = profile_of('[copilot]\ngenerate_hooks = true\ndeny = ["bash"]')
+    new = profile_of('[agents.hooks.copilot]\nwrite = true\ndeny_tools = ["bash"]')
     assert copilot_state(new, repo) == "fail"
     (update,) = Setup(new, repo).steps()
     update.do()
     assert list(json.loads((repo.root / COPILOT_CONFIG).read_text())["hooks"]) == ["preToolUse"]
     assert copilot_state(new, repo) == "ok"
-    disabled = profile_of("[copilot]\ngenerate_hooks = false")
+    disabled = profile_of("[agents.hooks.copilot]\nwrite = false")
     (warning,) = Setup(disabled, repo).steps()
     assert not warning.do and "remove" in warning.said
     assert copilot_state(disabled, repo) == "fail"
@@ -250,7 +313,7 @@ def test_patch_symlink(patch_repo):
 
 def test_directory_globs_and_case(put, profile_of):
     repo = put({"LICENSE": "fixture\n"})
-    p = profile_of('[agents]\nkeep_out = ["LICENSE", ".github/workflows/", "build*/", "vendor/*/"]\n[copilot]\ngenerate_hooks = true')
+    p = profile_of('[agents]\nkeep_out = ["LICENSE", ".github/workflows/", "build*/", "vendor/*/"]\n[agents.hooks.copilot]\nwrite = true')
     for step in Setup(p, repo).steps():
         step.do()
     for path in ["license", ".GitHub/Workflows/ci.yml", "src/Build-cache/main.py", "vendor/pkg/main.py"]:
@@ -264,7 +327,7 @@ def test_one_letter_wildcard_keeps_its_width(put, profile_of):
     """Folding ß gives ss. A `?` must still fit the one letter that is in the name."""
     repo = put({"README.md": "# Project\n"})
     # The profile is written with a TOML escape, so that this test does not depend on the encoding a computer writes files in.
-    p = profile_of('[agents]\nkeep_out = ["?.lock", "stra\\u00dfe.md"]\n[copilot]\ngenerate_hooks = true')
+    p = profile_of('[agents]\nkeep_out = ["?.lock", "stra\\u00dfe.md"]\n[agents.hooks.copilot]\nwrite = true')
     for step in Setup(p, repo).steps():
         step.do()
     for path in ["ß.lock", "İ.lock", "x.lock", "X.LOCK", "STRASSE.md", "Straße.md"]:
@@ -296,11 +359,11 @@ def test_invalid_hooks_are_a_check_result(put, profile_of, capsys):
     from repofiles.cli import main
 
     repo = put({"README.md": "# Project\n"})
-    profile_of('[copilot]\ngenerate_hooks = true\n[ci]\nworkflows = ["ci.yml"]')
+    profile_of('[agents.hooks.copilot]\nwrite = true\n[ci]\nworkflows = ["ci.yml"]')
     assert main(["check", "--repo", str(repo.root), "--profile", "mine", "--json"]) == 1
     results = {r["name"]: r for r in json.loads(capsys.readouterr().out)}
-    assert results["copilot.generate_hooks"]["state"] == "fail"
-    assert "agents.keep_out" in results["copilot.generate_hooks"]["said"]
+    assert results["agents.hooks.copilot"]["state"] == "fail"
+    assert "agents.keep_out" in results["agents.hooks.copilot"]["said"]
     assert results["ci.workflows"]["state"] == "fail"
 
 

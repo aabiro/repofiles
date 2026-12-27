@@ -76,15 +76,21 @@ COPILOT_CONFIG = ".github/hooks/repofiles.json"
 COPILOT_SCRIPT = ".github/hooks/repofiles.py"
 
 
+def hook_for(p: Profile, program: str) -> dict:
+    """What the profile says about the hooks of one agent program."""
+    return p.get("agents.hooks", {}).get(program, {})
+
+
 def copilot_files(p: Profile) -> dict[str, str]:
-    if not p.get("copilot.generate_hooks"):
+    hook = hook_for(p, "copilot")
+    if not hook.get("write"):
         return {}
     # Validate only after inheritance and only for profiles that request hooks.
     protected = p.get("agents.keep_out", [])
     for path in protected:
         if re.search(r"[\\:\x00]", path) or any(part in ("", ".", "..") for part in path.removesuffix("/").split("/")):
             raise Mistake("Copilot hooks need repo-relative paths in agents.keep_out")
-    policy = {"protected": protected, "deny": p.get("copilot.deny", []), "after_edit": p.get("copilot.after_edit", [])}
+    policy = {"protected": protected, "deny": hook.get("deny_tools", []), "after_edit": p.get("agents.after_edit", [])}
     env = {"REPOFILES_COPILOT": json.dumps(policy, sort_keys=True)}
     hooks = {}
     if policy["deny"] or policy["protected"]:
@@ -92,7 +98,7 @@ def copilot_files(p: Profile) -> dict[str, str]:
     if policy["after_edit"]:
         hooks["postToolUse"] = [{"type": "command", "bash": f"python3 -I {COPILOT_SCRIPT} post", "timeoutSec": 10, "env": env}]
     if not hooks:
-        raise Mistake("Set agents.keep_out, copilot.deny or copilot.after_edit before generating hooks")
+        raise Mistake("Set agents.keep_out, agents.after_edit or deny_tools under [agents.hooks.copilot] before generating hooks")
     return {
         COPILOT_SCRIPT: Path(__file__).with_name("copilot_hook.py").read_text("utf-8"),
         COPILOT_CONFIG: json.dumps({"version": 1, "hooks": hooks}, indent=2) + "\n",
@@ -180,7 +186,7 @@ class Setup:
         return out
 
     def copilot(self) -> list[Step]:
-        if self.p.get("copilot.generate_hooks") is False and self.inside(COPILOT_CONFIG).exists():
+        if hook_for(self.p, "copilot").get("write") is False and self.inside(COPILOT_CONFIG).exists():
             return [Step(f"Review and remove {COPILOT_CONFIG} to disable existing Copilot hooks")]
         out = []
         for name, text in copilot_files(self.p).items():

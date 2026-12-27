@@ -60,11 +60,10 @@ SETTINGS = [
     S("agents.write", "yes/no", "Keep a block of rules in AGENTS.md", "apply"),
     S("agents.claude", "yes/no", "Keep a CLAUDE.md that points to AGENTS.md", "apply"),
     S("agents.read_first", "list", "Pages an agent reads before it starts", "check, agents"),
-    S("agents.keep_out", "list", "Paths to ask about in AGENTS.md and block with opt-in Copilot hooks", "agents, apply, check"),
+    S("agents.keep_out", "list", "Paths to ask about in AGENTS.md, and to refuse in the hooks you switch on", "agents, apply, check"),
+    S("agents.after_edit", "list", "What an agent hears back after an edit: `python-syntax`, `trailing-whitespace`", "apply, check"),
+    S("agents.hooks", "table", "Hooks an agent program asks before each tool call, one table for each program. See Agent hooks below", "apply, check"),
     S("agents.max_words", "number", "Longest AGENTS.md, in words", "check"),
-    S("copilot.generate_hooks", "yes/no", "Generate [Copilot agent hooks](copilot.md) in .github/hooks (off by default)", "apply, check"),
-    S("copilot.deny", "list", "Exact tool names to deny before use", "apply, check"),
-    S("copilot.after_edit", "list", "Feedback after edits (python-syntax, trailing-whitespace)", "apply, check"),
     S("ci.workflows", "list", "Workflow files that must exist, such as `ci.yml`", "check"),
     S("ci.pinned_actions", "yes/no", "Actions are pinned to a full commit, not a tag", "check"),
     S("ci.permissions", "yes/no", "Every workflow says what it may do", "check"),
@@ -86,6 +85,14 @@ BY_KEY = {s.key: s for s in SETTINGS}
 
 CHECK_KEYS = {"run": "text", "when": "list", "folder": "text", "minutes": "number", "about": "text"}
 WHEN = ("pre-commit", "pre-push", "ci")
+
+# The settings in [agents] hold for every agent program. What belongs to one program sits in a table named after it,
+# so a new program adds a table and changes nothing else.
+PROGRAMS = ("copilot",)
+HOOK_KEYS = {"write": "yes/no", "deny_tools": "list"}
+AFTER_EDIT = ("python-syntax", "trailing-whitespace")
+# Version 0.2.0 kept these under [copilot]. They still work and mean the same.
+OLD_COPILOT = {"copilot.generate_hooks": "write", "copilot.deny": "deny_tools"}
 
 RULESET = {
     "target": ("text", "`branch` or `tag`"),
@@ -175,7 +182,7 @@ def _unknown(where: str, key: str, known: Any) -> Mistake:
 def flat(data: dict[str, Any]) -> dict[str, Any]:
     """{'git': {'hooks': True}} -> {'git.hooks': True}, stopping at settings that are tables."""
     out: dict[str, Any] = {}
-    groups = {k.split(".")[0] for k in BY_KEY if "." in k}
+    groups = {k.split(".")[0] for k in BY_KEY if "." in k} | {"copilot"}
     for key, value in data.items():
         if key in groups and isinstance(value, dict):
             out.update({f"{key}.{k}": v for k, v in value.items()})
@@ -184,10 +191,34 @@ def flat(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _renamed(out: dict[str, Any], where: str) -> None:
+    """Read the [copilot] table of version 0.2.0 as the settings it became. A profile says each thing once."""
+    if "copilot.after_edit" in out:
+        if "agents.after_edit" in out:
+            raise Mistake(f"{where}: copilot.after_edit is now agents.after_edit. Say it once")
+        out["agents.after_edit"] = out.pop("copilot.after_edit")
+    for old, new in OLD_COPILOT.items():
+        if old not in out:
+            continue
+        hooks = out.get("agents.hooks", {})
+        mine = hooks.get("copilot", {}) if isinstance(hooks, dict) else None
+        if not isinstance(mine, dict):
+            raise Mistake(f"{where}: agents.hooks should be a table with a table for copilot in it")
+        if new in mine:
+            raise Mistake(f"{where}: {old} is now {new} under [agents.hooks.copilot]. Say it once")
+        out["agents.hooks"] = hooks | {"copilot": mine | {new: out.pop(old)}}
+    if isinstance(out.get("replace"), list):
+        for old in OLD_COPILOT:
+            if old in out["replace"]:
+                raise Mistake(f"{where}: replace names {old}, which is now part of agents.hooks. Name agents.hooks instead")
+        out["replace"] = ["agents.after_edit" if key == "copilot.after_edit" else key for key in out["replace"]]
+
+
 def validate(data: dict[str, Any], where: str) -> dict[str, Any]:
     out = flat(data)
     if "copilot.protected" in out:
         raise Mistake(f"{where}: move copilot.protected entries to agents.keep_out and keep any paths already listed there")
+    _renamed(out, where)
     for key, value in out.items():
         if key not in BY_KEY:
             raise _unknown(where, key, BY_KEY)
@@ -198,12 +229,23 @@ def validate(data: dict[str, Any], where: str) -> dict[str, Any]:
             raise Mistake(f"{where}: {key} is one of {', '.join(s.choices)}, not {value!r}")
         for text in [value] if s.kind == "pattern" else value if s.kind == "patterns" else []:
             _regex(f"{where}: {key}", text)
-    for tool in out.get("copilot.deny", []):
-        if not tool or re.search(r"[\s*?\x00]", tool):
-            raise Mistake(f"{where}: copilot.deny needs exact tool names")
-    for check in out.get("copilot.after_edit", []):
-        if check not in ("python-syntax", "trailing-whitespace"):
-            raise Mistake(f"{where}: copilot.after_edit takes python-syntax or trailing-whitespace")
+    for check in out.get("agents.after_edit", []):
+        if check not in AFTER_EDIT:
+            raise Mistake(f"{where}: agents.after_edit takes {' or '.join(AFTER_EDIT)}")
+    for name, hook in out.get("agents.hooks", {}).items():
+        at = f"{where}: agents.hooks.{name}"
+        if name not in PROGRAMS:
+            raise Mistake(f"{where}: agents.hooks can write hooks for {', '.join(PROGRAMS)}, not for {name!r}")
+        if not isinstance(hook, dict):
+            raise Mistake(f"{at} should be a table")
+        for k, v in hook.items():
+            if k not in HOOK_KEYS:
+                raise Mistake(f"{at} takes {' and '.join(HOOK_KEYS)}, not {k!r}")
+            if not _is(HOOK_KEYS[k], v):
+                raise Mistake(f"{at}.{k} should be a {HOOK_KEYS[k]}")
+        for tool in hook.get("deny_tools", []):
+            if not tool or re.search(r"[\s*?\x00]", tool):
+                raise Mistake(f"{at}.deny_tools needs exact tool names")
     for name, c in out.get("checks", {}).items():
         at = f"{where}: checks.{name}"
         if not isinstance(c, dict) or not isinstance(c.get("run"), str):
