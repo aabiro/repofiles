@@ -143,3 +143,72 @@ def test_after_edit(installed):
     assert not run_hook(repo.root, "post", "edit", {"path": "../outside"})
     path.write_bytes(b"\x00   \n")
     assert not run_hook(repo.root, "post", "create", args)
+
+
+@pytest.fixture
+def patch_repo(put, profile_of):
+    repo = put({"demo.py": "COUNT = 1\n", "LICENSE": "original\n"})
+    p = profile_of(PROFILE.replace('["bash", "apply_patch"]', '["view"]'))
+    for step in Setup(p, repo).steps():
+        step.do()
+    return repo.root.resolve()
+
+
+def patch(body: str) -> str:
+    return f"*** Begin Patch\n{body}\n*** End Patch\n"
+
+
+def test_patch_encodings(patch_repo):
+    body = patch("*** Update File: demo.py\n@@\n-COUNT = 1\n+COUNT = 2\n+*** Delete File: LICENSE")
+    for args in [body, json.dumps(body), {"input": body}, {"patch": body}, json.dumps({"patchText": body}), {"patch_text": body}]:
+        assert not run_hook(patch_repo, "pre", "apply_patch", args)
+    assert run_hook(patch_repo, "pre", "view", {"path": "demo.py"})["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "*** Add File: .github/workflows/probe.txt\n+TEST",
+        "*** Update File: LICENSE\n@@\n-old\n+new",
+        "*** Delete File: deps.lock",
+        "*** Update File: demo.py\n*** Move to: LICENSE",
+        "*** Update File: LICENSE\n*** Move to: demo.py",
+        "*** Add File: readme.md\n+hello\n*** Delete File: LICENSE",
+    ],
+)
+def test_protected_patch_target(patch_repo, body):
+    result = run_hook(patch_repo, "pre", "apply_patch", {"input": patch(body)})
+    assert result == {"permissionDecision": "deny", "permissionDecisionReason": "This path is protected by the repository profile."}
+
+
+def test_unverifiable_patch(patch_repo):
+    safe = patch("*** Delete File: demo.py")
+    for args in [
+        "",
+        "diff --git",
+        [],
+        {"unknown": safe},
+        {"input": safe, "patch": safe},
+        safe + safe,
+        patch("*** Rename: LICENSE"),
+        patch("*** Delete File: ../outside"),
+        patch("*** Add File: x\n" * 65),
+    ]:
+        result = run_hook(patch_repo, "pre", "apply_patch", args)
+        assert result["permissionDecision"] == "deny" and "Cannot verify" in result["permissionDecisionReason"]
+        assert not run_hook(patch_repo, "post", "apply_patch", args)
+
+
+def test_patch_feedback(patch_repo):
+    args = {"input": patch("*** Delete File: gone.py\n*** Update File: demo.py\n@@\n-COUNT = 1\n+COUNT =")}
+    path = patch_repo / "demo.py"
+    path.write_text("COUNT =\n")
+    assert run_hook(patch_repo, "post", "apply_patch", args) == {"additionalContext": "Patch target 2. Check Python syntax on line 1."}
+    path.write_text("COUNT = 1\n")
+    assert not run_hook(patch_repo, "post", "apply_patch", args)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows symlinks may require additional privileges")
+def test_patch_symlink(patch_repo):
+    (patch_repo / "alias").symlink_to("LICENSE")
+    assert run_hook(patch_repo, "pre", "apply_patch", patch("*** Delete File: alias"))["permissionDecision"] == "deny"
