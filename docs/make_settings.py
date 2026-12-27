@@ -40,7 +40,7 @@ def text() -> str:
     out += ["### One check", "", "```toml", "[checks.test]", 'run = "python -m pytest -q"', 'when = ["pre-push", "ci"]', "minutes = 5", "```", "", "| Setting | Kind | What it does |", "|---|---|---|"]
     out += [f"| `{k}` | {v} | {more[k]} |" for k, v in CHECK_KEYS.items()]
     hook = {
-        "write": "Write this program's hook into the repo. Off until you switch it on. For `claude`, `codex` and `gemini`, `false` takes the hook out again",
+        "write": "`true`: the hook must be in the repo, and `apply` writes it. `false`: it must be gone, and `check` fails until you have taken it out. Left out: repofiles leaves it alone",
         "deny_tools": "Tools this program may not use at all. Exact names, in the program's own spelling",
     }
     out += [

@@ -162,7 +162,7 @@ These settings are the repofiles gateway. `agents.keep_out` holds for every agen
 
 | Setting | Kind | What it does |
 |---|---|---|
-| `write` | yes/no | Write this program's hook into the repo. Off until you switch it on. For `claude`, `codex` and `gemini`, `false` takes the hook out again |
+| `write` | yes/no | `true`: the hook must be in the repo, and `apply` writes it. `false`: it must be gone, and `check` fails until you have taken it out. Left out: repofiles leaves it alone |
 | `deny_tools` | list | Tools this program may not use at all. Exact names, in the program's own spelling |
 
 Version 0.2.0 wrote these under `[copilot]`, as `generate_hooks`, `deny` and `after_edit`. That spelling still works and means the same.

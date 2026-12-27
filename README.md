@@ -40,7 +40,7 @@ repofiles diff                   # what would change
 repofiles apply                  # Git settings, hooks, starter files, agent rules
 ```
 
-`apply` never deletes a file of yours, and never writes over one you changed.
+`apply` never deletes, and never writes over a file you changed.
 
 ## Profiles
 
@@ -138,7 +138,7 @@ deny_tools = ["WebFetch"]
 | Codex CLI | `codex` | A script in `.codex/hooks/`, and one entry in `.codex/hooks.json` | No | Trusts the hook in `/hooks` |
 | Gemini CLI | `gemini` | A script in `.gemini/hooks/`, and one entry in `.gemini/settings.json` | Google's pages don't say | Reads the warning it shows for a new hook |
 
-In the three JSON files, `apply` adds its one entry and leaves everything else of yours where it is. There, `write = false` takes the entry and the script out again. A hook judges the edits an agent makes with its file tools. A shell command can still change a protected file.
+In the three JSON files, `apply` puts its one entry in place and leaves every other letter of yours as it is. `write` means the same for all four programs. With `true` the hook must be in the repo, and `apply` writes it. With `false` it must be gone: `apply` removes nothing, and `check` fails until you have taken it out. Left out, repofiles leaves that program's hook alone. A hook judges the edits an agent makes with its file tools. A shell command can still change a protected file.
 
 The hooks follow the vendors' documentation of December 2026. Each was tried once against the program itself, on Linux: Claude Code 2.1.358, Codex CLI 0.179.0, Gemini CLI 0.72.1 and GitHub Copilot's command line program 1.0.126. Copilot cloud agent was not tried. In Claude Code, Codex and Gemini CLI a hook that fails lets the call through. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
 
@@ -182,7 +182,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: aabiro/repofiles@92261c19489d8b36b404164ddbfa3541f6213af0 # v0.3.0
+      - uses: aabiro/repofiles@1d735691e8cad5c554f2a440dbe6aba1de935f7b # v0.4.0
         with:
           run: "false"
 ```

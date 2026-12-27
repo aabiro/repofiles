@@ -2,6 +2,14 @@
 
 The versions follow [Semantic Versioning](https://semver.org). While the version starts with 0, a release may still change a setting or a command, and this page says so when one does.
 
+## 0.4.1
+
+- Changed: `write = false` means the same for every agent program now. The hook must be gone, and you take it out. `apply` removes nothing and says what is still in the repo. `check` fails until it is gone, and passes once it is. In 0.4.0, `apply` removed the script and the entry for Claude Code, Codex and Gemini CLI by itself. In one case it also removed a settings file that was not its own: a file of yours that held nothing but the gateway's entry. `apply` deletes nothing again, as before 0.4.0.
+- Changed: for Copilot, `check` with `write = false` now also fails while the script `.github/hooks/repofiles.py` is still in the repo, and not only the file that registers it. Once both are gone it passes, where it said nothing before.
+- Changed: `apply` puts the gateway's entry into your settings file in place. Your indentation, your line ends and every other letter stay as they were, also in a file that is all on one line. In 0.4.0 the whole file was written again with two-space indentation.
+- A settings file that names the gateway's script more than once, or beside a command of your own, is left alone, and `apply` and `check` say so. 0.4.0 rearranged such a file.
+- The README's example for GitHub Actions names version 0.4.0. The one it named before, 0.3.0, cannot read a profile that switches on the gateway for Claude Code, Codex or Gemini CLI.
+
 ## 0.4.0
 
 - The repofiles gateway can be written for three more agent programs: Claude Code, the Codex CLI and Gemini CLI. Each has a table of its own, `[agents.hooks.claude]`, `[agents.hooks.codex]` and `[agents.hooks.gemini]`, with `write` and `deny_tools`, as `copilot` has. Each is off until you switch it on.

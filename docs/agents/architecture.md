@@ -26,7 +26,7 @@ repofiles reads settings from profiles in `~/.repofiles` and checks or sets up a
 ## What must never happen
 
 - `check`, `diff` and `github` without `--apply` change something.
-- `apply` deletes a file of the owner's, or writes over one a person changed. The only things it takes away are its own: a gateway's script and entry, when a profile switches that hook off.
+- `apply` deletes a file, or writes over one a person changed.
 - A borrowed profile runs a command before the owner trusts it.
 - A found password or key is printed.
 - A profile makes a repo public, renames it or archives it.

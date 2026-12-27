@@ -71,25 +71,40 @@ Copilot hook reads it.
 
 `.claude/settings.json`, `.codex/hooks.json` and `.gemini/settings.json` may hold
 settings of your own. `apply` adds one entry to the file and leaves the rest
-where it is: every other key and every other hook, in the same order.
+as it is: every other key and every other hook, in the same order and in your
+own layout.
 
+- It puts the entry into the file in place, at the end of the list it belongs
+  to. Every other letter of the file stays as you wrote it: your indentation,
+  your line ends, your order. In a file that is all on one line, the entry
+  goes onto that line. The file as it was is kept in `.git/repofiles/before/`.
+  When nothing has to change, the file is not touched.
 - It knows its own entry by the command, which names `repofiles_gateway.py`.
   When that entry differs from what the profile asks for, `apply` puts it right
-  in the place it has.
-- When it has to change the file, it writes the whole file again with
-  two-space indentation, so your own lines may be laid out differently. The
-  file as it was is kept in `.git/repofiles/before/`. When nothing has to
-  change, the file is not touched.
-- A file that is not plain JSON is left alone. So is a file whose `hooks` are
-  not in the shape the vendor documents. A comment or a comma after the last
-  item is enough. `apply` and `check` then say what is in the way and print the
-  entry to add by hand. The script is still written.
-- `write = false` takes the entry and the script out again, and nothing else.
-  If the file then holds nothing at all, `apply` removes the file. Leaving the
-  table out of the profile does nothing: say `write = false` to switch a hook off.
+  in the place it has, and changes nothing around it.
+- Some files are left alone: a file that is not plain JSON, a file whose
+  `hooks` are not in the shape the vendor documents, and a file that names the
+  gateway's script more than once or beside a command of your own. A comment
+  or a comma after the last item is enough. `apply` and `check` then say what
+  is in the way and print the entry to add by hand. The script is still written.
 - A script that is not as repofiles writes it is left alone, because somebody
-  may have changed it by hand. `repofiles apply --force` replaces or removes it
-  and keeps a copy in `.git/repofiles/before/`.
+  may have changed it by hand. `repofiles apply --force` replaces it and keeps
+  a copy in `.git/repofiles/before/`.
+
+## Yes, no, or not said
+
+`write` means the same for every agent program, GitHub Copilot's included.
+
+| The profile says | What it means | `apply` | `check` |
+|---|---|---|---|
+| `write = true` | The gateway must be in the repo | Writes the script and the entry | Fails when either is missing, changed or not in Git |
+| `write = false` | The gateway must be gone | Removes nothing. It says what is still there | Fails while the script or the entry is still in the repo. Passes once both are gone |
+| Nothing about that program | repofiles leaves its gateway alone | Does nothing | Says nothing, whether a gateway is in the repo or not |
+
+`apply` never deletes. To switch a gateway off, say `write = false`, take the
+script and the entry out yourself, and `check` tells you when it is done. A
+changed profile alone never takes a gateway away, so an agent that can change
+your profile can't switch its own guard off that way.
 
 ## Claude Code
 

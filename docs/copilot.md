@@ -98,5 +98,6 @@ review that file before moving it aside and regenerating the pair.
 
 To turn the hooks off, set `write = false` and remove the two generated
 files in a reviewed change. Repofiles never deletes them. With that explicit
-setting, `repofiles check` flags a remaining registration file. Changing the
-profile alone leaves existing hooks active until you remove their registration.
+setting, `repofiles check` fails while either of the two files is still in the
+repo, and passes once both are gone. Leaving the table out of the profile does
+nothing at all: existing hooks stay active, and repofiles says nothing about them.
