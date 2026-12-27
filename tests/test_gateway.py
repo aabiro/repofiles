@@ -10,6 +10,7 @@ import hashlib
 import inspect
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -252,6 +253,25 @@ def test_a_script_that_is_gone_refuses_every_call(tmp_path):
     assert result.returncode == 2 and not result.stdout
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the entry is a line for a POSIX shell")
+def test_claudes_entry_finds_the_script_without_its_variable(tmp_path, monkeypatch):
+    """Other programs run the entry in `.claude/settings.json` too, and not all of them are known to set CLAUDE_PROJECT_DIR.
+    If the script were not found then, every call would be refused. So the entry asks Git where the top of the repo is."""
+    root = gateway_in(tmp_path / "repo", "claude")
+    git(root, "init", "-q")
+    (root / "deep" / "down").mkdir(parents=True)
+    command = gateway.PROGRAMS["claude"].command.replace("python3", shlex.quote(sys.executable), 1)
+    protected, plain = (event("claude", root, "Write", {"file_path": str(root / name)}) for name in ("LICENSE", "notes.txt"))
+
+    def run(said: bytes, cwd: Path) -> int:
+        return subprocess.run(["sh", "-c", command], input=said, capture_output=True, cwd=cwd).returncode
+
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    assert [run(protected, root), run(plain, root), run(protected, root / "deep" / "down")] == [2, 0, 2]  # found through Git, from any folder of the repo
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+    assert [run(protected, tmp_path), run(plain, tmp_path)] == [2, 0]  # found through the variable, as Claude Code sets it
+
+
 # The gateway's one entry, in a JSON file that the repo's owner may already have.
 
 EACH = pytest.mark.parametrize("program", list(gateway.PROGRAMS))
@@ -271,7 +291,7 @@ def as_written(data: dict, indent: int = 2) -> bytes:
 def test_the_entries_are_as_the_vendors_document_them():
     assert gateway.by_hand("claude") == (
         '{\n  "hooks": {\n    "PreToolUse": [\n      {\n        "matcher": "*",\n        "hooks": [\n          {\n            "type": "command",\n'
-        '            "command": "python3 -I \\"${CLAUDE_PROJECT_DIR}/.claude/hooks/repofiles_gateway.py\\""\n          }\n        ]\n      }\n    ]\n  }\n}\n'
+        '            "command": "python3 -I \\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/hooks/repofiles_gateway.py\\""\n          }\n        ]\n      }\n    ]\n  }\n}\n'
     )
     codex = {"type": "command", "command": 'python3 -I "$(git rev-parse --show-toplevel)/.codex/hooks/repofiles_gateway.py"'}
     assert json.loads(gateway.by_hand("codex")) == {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [codex]}]}}

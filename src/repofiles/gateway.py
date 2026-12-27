@@ -35,9 +35,11 @@ class Program:
 
 
 # Each command finds the top of the repo the way the vendor's own examples do. Gemini CLI puts the folder into the command
-# as text, already quoted, so its variable stands without quotes.
+# as text, already quoted, so its variable stands without quotes. Other programs run Claude Code's entry too, and not all of
+# them are known to set its variable. Without it the script would not be found, and a script that is not found refuses every
+# call. So that one entry asks Git for the top of the repo when the variable is missing.
 PROGRAMS = {
-    "claude": Program("Claude Code", ".claude/settings.json", "PreToolUse", 'python3 -I "${CLAUDE_PROJECT_DIR}/.claude/hooks/repofiles_gateway.py"'),
+    "claude": Program("Claude Code", ".claude/settings.json", "PreToolUse", 'python3 -I "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/hooks/repofiles_gateway.py"'),
     "codex": Program("Codex", ".codex/hooks.json", "PreToolUse", 'python3 -I "$(git rev-parse --show-toplevel)/.codex/hooks/repofiles_gateway.py"'),
     "gemini": Program("Gemini CLI", ".gemini/settings.json", "BeforeTool", "python3 -I $GEMINI_PROJECT_DIR/.gemini/hooks/repofiles_gateway.py", {"name": "repofiles-gateway"}),
 }
