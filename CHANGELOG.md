@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- The repofiles gateway can be written for three more agent programs: Claude Code, the Codex CLI and Gemini CLI. Each has a table of its own, `[agents.hooks.claude]`, `[agents.hooks.codex]` and `[agents.hooks.gemini]`, with `write` and `deny_tools`, as `copilot` has. Each is off until you switch it on.
+- For each of them `repofiles apply` writes one script, `repofiles_gateway.py`, into `.claude/hooks/`, `.codex/hooks/` or `.gemini/hooks/`. It adds one entry to the program's own JSON file: `.claude/settings.json`, `.codex/hooks.json` or `.gemini/settings.json`. Everything else in that file stays where it is. A file that is not plain JSON is left alone, and `apply` and `check` print the entry to add by hand.
+- The script refuses an edit to a path in `agents.keep_out`, and any tool in that program's `deny_tools`. It lets through what it does not know: another tool, a shell command, a path outside the repo.
+- `write = false` takes the entry and the script out again, and nothing else. It is the first time `apply` removes anything, and it removes only what it wrote for itself.
+- `repofiles check` reports each program as `agents.hooks.<program>`, and `repofiles diff` shows what `apply` would change.
+- `agents.after_edit` is still read by the Copilot hook only.
+- The Copilot hook has not changed. The same settings give the same two files, byte for byte.
+- These three hooks follow the vendors' documentation of December 2026. They have not been tried against the programs themselves yet. `docs/agents.md` says what each hook covers, what a developer has to do once, and what it does not cover.
+
 ## 0.3.0
 
 - The hook that an agent program asks before each tool call has a name now: the repofiles gateway.
