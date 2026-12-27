@@ -3,6 +3,7 @@
 import fnmatch
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -10,14 +11,19 @@ EDITS = {"edit", "create", "write", "str_replace_editor", "write_file", "replace
 LIMIT = 1_048_576
 
 
+def same(name: str, glob: str) -> bool:
+    """Compare without regard to case. Folding can turn one letter into two (ß into ss), and then `?` no longer fits,
+    so the name is also compared letter for letter. Either way may say yes: one file too many protected is the safe mistake."""
+    return fnmatch.fnmatchcase(name.casefold(), glob.casefold()) or re.match(fnmatch.translate(glob), name, re.IGNORECASE) is not None
+
+
 def matches(path: str, pattern: str) -> bool:
     """Match a name anywhere, a path from the top, or a directory and its contents."""
-    path, pattern = path.casefold(), pattern.casefold()
     if pattern.endswith("/"):
         # Compare complete components so build*/ matches build-x/ but not rebuild-x/.
         parts, wanted = path.split("/"), pattern[:-1].split("/")
-        return any(all(fnmatch.fnmatchcase(parts[start + i], glob) for i, glob in enumerate(wanted)) for start in range(len(parts) - len(wanted) + 1))
-    return fnmatch.fnmatchcase(path, pattern) or ("/" not in pattern and fnmatch.fnmatchcase(path.rsplit("/", 1)[-1], pattern))
+        return any(all(same(parts[start + i], glob) for i, glob in enumerate(wanted)) for start in range(len(parts) - len(wanted) + 1))
+    return same(path, pattern) or ("/" not in pattern and same(path.rsplit("/", 1)[-1], pattern))
 
 
 def patch_paths(args: object) -> list[str]:
