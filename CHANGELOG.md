@@ -1,5 +1,7 @@
 # Changelog
 
+The versions follow [Semantic Versioning](https://semver.org). While the version starts with 0, a release may still change a setting or a command, and this page says so when one does.
+
 ## 0.4.0
 
 - The repofiles gateway can be written for three more agent programs: Claude Code, the Codex CLI and Gemini CLI. Each has a table of its own, `[agents.hooks.claude]`, `[agents.hooks.codex]` and `[agents.hooks.gemini]`, with `write` and `deny_tools`, as `copilot` has. Each is off until you switch it on.
