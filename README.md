@@ -1,5 +1,10 @@
 # repofiles
 
+[![PyPI version](https://img.shields.io/pypi/v/repofiles)](https://pypi.org/project/repofiles/)
+[![Tests on main](https://img.shields.io/github/actions/workflow/status/aabiro/repofiles/ci.yml?branch=main&label=tests)](https://github.com/aabiro/repofiles/actions/workflows/ci.yml)
+[![Python 3.11 or later](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Faabiro%2Frepofiles%2Fmain%2Fpyproject.toml)](https://pypi.org/project/repofiles/)
+[![License: MIT](https://img.shields.io/github/license/aabiro/repofiles)](https://github.com/aabiro/repofiles/blob/main/LICENSE)
+
 ![repofiles: dotfiles, but for your repos](https://raw.githubusercontent.com/aabiro/repofiles/main/.github/assets/og.png)
 
 **Dotfiles set up your computer. Repofiles set up your repos, and tell your AI agents the rules.**
