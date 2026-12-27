@@ -101,7 +101,7 @@ They live in `.git/hooks`, which Git never pushes. So each clone, on each comput
 - On a computer without repofiles, the hook says that nothing was checked and lets the commit through.
 - A repo with no profile is never held up.
 
-## Rules AI agents can't miss
+## Rules for coding agents
 
 `apply` keeps a block in `AGENTS.md`, which most coding agents read, and points `CLAUDE.md` to it. The Git rules, commands and limits in that block come from the same settings the hooks check. Change one setting, and the rule and the check change together. What you wrote in those files stays.
 
@@ -120,13 +120,49 @@ On GitHub's free plan, branch rules only work in public repos. The Git hooks sti
 
 ## On a build server
 
-```bash
-repofiles pack                   # writes .github/repofiles.json. Commit it
-```
+A commit made on GitHub never touches the hooks on your laptop. To check a pull request, give the runner a copy of your rules.
+
+1. In a clone with a profile selected, run `repofiles pack`.
+2. Review `.github/repofiles.json` for private settings and commands before committing it. Pack it again when the profile changes.
+3. Save the example below as `.github/workflows/repofiles.yml`. If you already have a workflow, you can add the job there instead.
 
 ```yaml
-- uses: aabiro/repofiles@<full commit>
+name: Repository rules
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  repofiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: aabiro/repofiles@a3b621c55e95d44dab52e19b91899897d92ce8c7 # v0.1.3
+        with:
+          run: "false"
 ```
+
+The action runs `repofiles check --pack .github/repofiles.json`. It checks the files in the checkout against the packed settings. For example, a tracked file matching `files.forbidden` fails the check even when the author used the GitHub web editor.
+
+`run: "false"` skips custom commands. Only use `run: "true"` with trusted inputs to also run commands marked for CI. Review changes to the pack and workflow themselves. To block merges when the job fails, make the `repofiles` status check required on the target branch.
+
+### Which rules reach an agent?
+
+| Where | What happens |
+| --- | --- |
+| In your clone | A coding agent that runs Git normally triggers the hooks you installed there. |
+| In a cloud workspace | Commit `AGENTS.md` so agents that read it see your instructions. `agents.keep_out` asks them to check with you before editing a file. It cannot block a write. |
+| On a pull request | The runner uses the committed pack. It skips local Git configuration and the generated `AGENTS.md` block comparison. A detached checkout also skips branch name checks. |
+
+`github.actions.enabled` switches Actions for the whole repository. GitHub manages [Copilot cloud agent access](https://docs.github.com/en/copilot/how-tos/manage-your-account/manage-policies) separately. [Copilot hooks](https://docs.github.com/en/copilot/reference/hooks-reference) in `.github/hooks/` can deny tool calls during a session. The Git hooks installed by `repofiles apply` live in `.git/hooks/` and stay in that clone.
 
 ## Share profiles
 
