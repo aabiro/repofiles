@@ -1,4 +1,5 @@
-"""Set a repo up from its profile. It never deletes, and it never writes over something you changed."""
+"""Set a repo up from its profile. It never deletes a file of yours, and it never writes over something you changed.
+The one thing it takes away again is its own: the repofiles gateway of a program whose hook the profile switches off."""
 
 from __future__ import annotations
 
@@ -6,11 +7,14 @@ import hashlib
 import json
 import os
 import re
+import stat
+import textwrap
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from repofiles import gateway
 from repofiles.hooks import HOOKS, MARK, script
 from repofiles.profile import Profile
 from repofiles.repo import Repo
@@ -81,15 +85,20 @@ def hook_for(p: Profile, program: str) -> dict:
     return p.get("agents.hooks", {}).get(program, {})
 
 
+def keep_out(p: Profile, whose: str) -> list[str]:
+    """The paths a hook refuses, once each one is known to stay inside the repo. Looked at only after inheritance, and only for a hook that is written."""
+    protected = p.get("agents.keep_out", [])
+    for path in protected:
+        if re.search(r"[\\:\x00]", path) or any(part in ("", ".", "..") for part in path.removesuffix("/").split("/")):
+            raise Mistake(f"{whose} hooks need repo-relative paths in agents.keep_out")
+    return protected
+
+
 def copilot_files(p: Profile) -> dict[str, str]:
     hook = hook_for(p, "copilot")
     if not hook.get("write"):
         return {}
-    # Validate only after inheritance and only for profiles that request hooks.
-    protected = p.get("agents.keep_out", [])
-    for path in protected:
-        if re.search(r"[\\:\x00]", path) or any(part in ("", ".", "..") for part in path.removesuffix("/").split("/")):
-            raise Mistake("Copilot hooks need repo-relative paths in agents.keep_out")
+    protected = keep_out(p, "Copilot")
     policy = {"protected": protected, "deny": hook.get("deny_tools", []), "after_edit": p.get("agents.after_edit", [])}
     env = {"REPOFILES_COPILOT": json.dumps(policy, sort_keys=True)}
     hooks = {}
@@ -103,6 +112,14 @@ def copilot_files(p: Profile) -> dict[str, str]:
         COPILOT_SCRIPT: Path(__file__).with_name("copilot_hook.py").read_text("utf-8"),
         COPILOT_CONFIG: json.dumps({"version": 1, "hooks": hooks}, indent=2) + "\n",
     }
+
+
+def gateway_script(p: Profile, name: str) -> str:
+    """The script of the repofiles gateway for one program, with the profile's rules in it."""
+    protected, denied = keep_out(p, gateway.PROGRAMS[name].title), hook_for(p, name).get("deny_tools", [])
+    if not protected and not denied:
+        raise Mistake(f"Set agents.keep_out, or deny_tools under [agents.hooks.{name}], before writing its hook")
+    return gateway.script(name, protected, denied)
 
 
 class Setup:
@@ -123,18 +140,37 @@ class Setup:
             raise Mistake(f"files.copy: {name} isn't a safe place to write")
         return path
 
+    def aside(self, name: str, path: Path) -> None:
+        """Keep what is in a file before it is written over or taken away."""
+        self.backup.mkdir(parents=True, exist_ok=True)
+        (self.backup / name.replace("/", "__")).write_bytes(path.read_bytes())
+
+    def note(self) -> None:
+        self.book.parent.mkdir(parents=True, exist_ok=True)
+        self.book.write_text(json.dumps(self.wrote, indent=2, sort_keys=True), "utf-8")
+
     def save(self, name: str, text: str, mode: int = 0o644) -> Callable[[], None]:
         def do() -> None:
             path = self.inside(name)
             if path.exists():
-                self.backup.mkdir(parents=True, exist_ok=True)
-                (self.backup / name.replace("/", "__")).write_bytes(path.read_bytes())
+                self.aside(name, path)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, "utf-8", newline="\n")
             path.chmod(mode)
             self.wrote[name] = _sum(text)
-            self.book.parent.mkdir(parents=True, exist_ok=True)
-            self.book.write_text(json.dumps(self.wrote, indent=2, sort_keys=True), "utf-8")
+            self.note()
+
+        return do
+
+    def drop(self, name: str) -> Callable[[], None]:
+        """Take away a file that repofiles keeps for itself. What was in it is kept, as for a file that is written over."""
+
+        def do() -> None:
+            path = self.inside(name)
+            self.aside(name, path)
+            path.unlink()
+            self.wrote.pop(name, None)
+            self.note()
 
         return do
 
@@ -202,6 +238,63 @@ class Setup:
             out.append(Step(f"{'Update' if path.exists() else 'Add'} {name}", self.save(name, text)))
         return out
 
+    def gateways(self) -> list[Step]:
+        """The repofiles gateway for the programs that keep their hooks in a JSON file of the owner's: a script, and one entry in that file.
+        Both are written when the profile switches the hook on, and both are taken away again when it switches the hook off."""
+        out = []
+        for name, program in gateway.PROGRAMS.items():
+            on = hook_for(self.p, name).get("write")
+            if on is None:
+                continue
+            text = gateway_script(self.p, name) if on else None
+            try:
+                mine = {file: self.inside(file).resolve() for file in (program.script, program.file)}
+            except Mistake:
+                if not on:
+                    continue  # repofiles never writes behind a link, so nothing of its own is there to take away
+                raise Mistake(f"The {program.title} gateway can't be written: {program.script} or {program.file} is a link, or lies behind one") from None
+            for file, path in mine.items():
+                if on and any(self.inside(f).resolve() == path for f in self.p.get("files.copy", {})):
+                    raise Mistake(f"The {program.title} gateway needs {file} for itself. Take it out of files.copy")
+            out += self.script_step(program.script, text) + self.entry_step(name, on)
+        return out
+
+    def script_step(self, name: str, text: str | None) -> list[Step]:
+        """Write the gateway's script, or take it away when there is no text. A script that is not as repofiles writes it is left alone:
+        somebody may have changed it by hand."""
+        path = self.inside(name)
+        if not path.exists():
+            return [Step(f"Add {name}", self.save(name, text))] if text is not None else []
+        now = path.read_text("utf-8", "replace")
+        if now == text:
+            return []
+        do = self.save(name, text) if text is not None else self.drop(name)
+        if self.wrote.get(name) == _sum(now) or gateway.unchanged(now):
+            return [Step(f"{'Update' if text is not None else 'Remove'} {name}", do)]
+        if self.force:
+            return [Step(f"{'Replace' if text is not None else 'Remove'} {name}, keeping yours in {self.backup}", do)]
+        return [Step(f"Left {name} alone: it isn't as this version of repofiles writes it. To {'replace' if text is not None else 'remove'} it and keep a copy: repofiles apply --force")]
+
+    def entry_step(self, name: str, on: bool) -> list[Step]:
+        """Put the gateway's entry in the program's own file, or take it out. Everything else in that file is the owner's and stays."""
+        program = gateway.PROGRAMS[name]
+        file, path = program.file, self.inside(program.file)
+        try:
+            now = gateway.read(path)
+            new = gateway.registered(now, name, on)
+        except Mistake as why:
+            if on:
+                return [Step(f"Left {file} alone: it {why}. To switch the gateway on, put this in it yourself:\n" + textwrap.indent(gateway.by_hand(name), "    ").rstrip())]
+            return [Step(f"Left {file} alone: it {why}. Take the entry that names {gateway.SCRIPT} out of it yourself")] if gateway.SCRIPT.encode() in path.read_bytes() else []
+        if new == now:
+            return []
+        if new is None:
+            return [Step(f"Remove {file}: only the repofiles gateway was in it", self.drop(file))]
+        if now is None:
+            return [Step(f"Add {file}", self.save(file, new))]
+        said = f"Take the repofiles gateway out of {file}" if not on else f"Update the repofiles gateway in {file}" if gateway.SCRIPT in now else f"Add the repofiles gateway to {file}"
+        return [Step(said, self.save(file, new, stat.S_IMODE(path.stat().st_mode)))]
+
     # Git
 
     def config(self) -> list[Step]:
@@ -228,7 +321,7 @@ class Setup:
         return out
 
     def steps(self) -> list[Step]:
-        return self.config() + self.hooks() + self.copilot() + self.copies() + self.agents()
+        return self.config() + self.hooks() + self.copilot() + self.gateways() + self.copies() + self.agents()
 
 
 # Git settings that name a program to run. A shared profile must not plant one.

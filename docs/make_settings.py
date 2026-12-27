@@ -40,7 +40,7 @@ def text() -> str:
     out += ["### One check", "", "```toml", "[checks.test]", 'run = "python -m pytest -q"', 'when = ["pre-push", "ci"]', "minutes = 5", "```", "", "| Setting | Kind | What it does |", "|---|---|---|"]
     out += [f"| `{k}` | {v} | {more[k]} |" for k, v in CHECK_KEYS.items()]
     hook = {
-        "write": "Write this program's hook files into the repo. Off until you switch it on",
+        "write": "Write this program's hook into the repo. Off until you switch it on. For `claude`, `codex` and `gemini`, `false` takes the hook out again",
         "deny_tools": "Tools this program may not use at all. Exact names, in the program's own spelling",
     }
     out += [
@@ -55,10 +55,14 @@ def text() -> str:
         "[agents.hooks.copilot]",
         "write = true",
         'deny_tools = ["bash"]',
+        "",
+        "[agents.hooks.claude]",
+        "write = true",
         "```",
         "",
-        "These settings are the repofiles gateway. `agents.keep_out` and `agents.after_edit` hold for every agent program. What belongs to one program has a table of its own under `agents.hooks`. "
-        "So far there is one: `copilot`, for [GitHub Copilot's agent](copilot.md).",
+        "These settings are the repofiles gateway. `agents.keep_out` holds for every agent program. `agents.after_edit` is not one program's either, but so far only the Copilot hook reads it. "
+        "What belongs to one program has a table of its own under `agents.hooks`: `copilot` for [GitHub Copilot's agent](copilot.md), "
+        "`claude` for Claude Code, `codex` for the Codex CLI and `gemini` for Gemini CLI. [What the hooks for those three cover, and what they don't](agents.md)",
         "",
         "| Setting | Kind | What it does |",
         "|---|---|---|",

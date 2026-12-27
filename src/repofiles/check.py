@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from repofiles import gateway
 from repofiles.profile import Profile
 from repofiles.repo import Repo
 
@@ -328,6 +329,38 @@ def _copilot(p, repo, files):
         return None
     bad = [name for name, text in expected.items() if name not in files or read(repo, name).replace("\r\n", "\n") != text]
     return verdict(bad, "Copilot hooks missing from Git or out of date")
+
+
+def _gateway(p: Profile, repo: Repo, files: list[str], name: str) -> tuple | None:
+    """One program's gateway. Switched on, its script and its entry are in Git and say what the profile says. Switched off, both are gone."""
+    from repofiles.apply import gateway_script, hook_for
+    from repofiles.schema import Mistake
+
+    program, on = gateway.PROGRAMS[name], hook_for(p, name).get("write")
+    if on is None:
+        return None
+    script, file, by_hand = program.script, program.file, False
+    try:
+        text = gateway_script(p, name) if on else ""
+    except Mistake as error:
+        return ("fail", str(error))
+    try:
+        now = gateway.read(repo.root / file)
+        settled = gateway.registered(now, name, on) == now  # the entry is there when it should be, and gone when it shouldn't
+    except Mistake as why:
+        if on:
+            return ("fail", f"{file} {why}. To switch the gateway on, put this in it yourself:\n{gateway.by_hand(name).rstrip()}")
+        settled = gateway.SCRIPT.encode() not in (repo.root / file).read_bytes()
+        by_hand = not settled  # apply can't take an entry out of a file it can't read
+    if not on:
+        left = ([script] if (repo.root / script).exists() else []) + ([] if settled else [file])
+        return ("fail", f"The profile switches the {program.title} gateway off, but part of it is still in the repo: {_list(left)}", bool(p.folders) and not by_hand) if left else None
+    right = {script: read(repo, script).replace("\r\n", "\n") == text, file: settled}
+    return verdict([f for f, good in right.items() if f not in files or not good], f"The {program.title} gateway is missing from Git or out of date")
+
+
+for _name in gateway.PROGRAMS:
+    rule(f"agents.hooks.{_name}")(functools.partial(_gateway, name=_name))
 
 
 def workflows(files: list[str]) -> list[str]:

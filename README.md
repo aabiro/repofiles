@@ -32,7 +32,7 @@ repofiles diff                   # what would change
 repofiles apply                  # Git settings, hooks, starter files, agent rules
 ```
 
-`apply` never deletes, and never writes over a file you changed.
+`apply` never deletes a file of yours, and never writes over one you changed.
 
 ## Profiles
 

@@ -61,7 +61,7 @@ SETTINGS = [
     S("agents.claude", "yes/no", "Keep a CLAUDE.md that points to AGENTS.md", "apply"),
     S("agents.read_first", "list", "Pages an agent reads before it starts", "check, agents"),
     S("agents.keep_out", "list", "Paths to ask about in AGENTS.md, and to refuse in the hooks you switch on", "agents, apply, check"),
-    S("agents.after_edit", "list", "What an agent hears back after an edit: `python-syntax`, `trailing-whitespace`", "apply, check"),
+    S("agents.after_edit", "list", "What an agent hears back after an edit: `python-syntax`, `trailing-whitespace`. So far only the Copilot hook does this", "apply, check"),
     S("agents.hooks", "table", "Hooks an agent program asks before each tool call, one table for each program. See Agent hooks below", "apply, check"),
     S("agents.max_words", "number", "Longest AGENTS.md, in words", "check"),
     S("ci.workflows", "list", "Workflow files that must exist, such as `ci.yml`", "check"),
@@ -86,9 +86,9 @@ BY_KEY = {s.key: s for s in SETTINGS}
 CHECK_KEYS = {"run": "text", "when": "list", "folder": "text", "minutes": "number", "about": "text"}
 WHEN = ("pre-commit", "pre-push", "ci")
 
-# The settings in [agents] hold for every agent program. What belongs to one program sits in a table named after it,
-# so a new program adds a table and changes nothing else.
-PROGRAMS = ("copilot",)
+# The settings in [agents] are not one program's. What belongs to one program sits in a table named after it,
+# so a new program adds a table and changes nothing else. So far only the Copilot hook reads agents.after_edit.
+PROGRAMS = ("copilot", "claude", "codex", "gemini")
 HOOK_KEYS = {"write": "yes/no", "deny_tools": "list"}
 AFTER_EDIT = ("python-syntax", "trailing-whitespace")
 # Version 0.2.0 kept these under [copilot]. They still work and mean the same.

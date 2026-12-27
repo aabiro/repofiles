@@ -1,10 +1,12 @@
 """The repofiles gateway for Claude Code, Codex and Gemini CLI.
 
 First what its script lets through and what it refuses. Then its one entry in a JSON file the repo's owner may already have.
+Last, what `apply` and `check` make of both in a repo.
 The tool calls here are made up from the vendors' documentation. None of the three programs was run.
 """
 
 import ast
+import hashlib
 import inspect
 import json
 import os
@@ -13,9 +15,15 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import git
 
 from repofiles import copilot_hook, gateway, gateway_hook
-from repofiles.schema import Mistake
+from repofiles.apply import Setup, copilot_files
+from repofiles.check import Result, check
+from repofiles.cli import main
+from repofiles.profile import Profile, pack, unpack
+from repofiles.repo import Repo
+from repofiles.schema import PROGRAMS, Mistake
 
 KEEP_OUT = ["LICENSE", ".github/workflows/", "*.lock", "docs/private/*.md", "straße.md"]
 SECRET = "do-not-repeat-this"  # stands for what an agent writes: the gateway must never print it
@@ -315,3 +323,213 @@ def test_what_json_cannot_write_again_is_not_written():
         gateway.registered(huge, "claude", True)
     half = gateway.registered('{"note": "caf\\u00e9 \\ud83d"}', "claude", True)  # half a pair of surrogates can't be UTF-8, so it stays an escape
     assert half.isascii() and json.loads(half.encode("utf-8"))["note"] == "café \ud83d"
+
+
+# What apply and check make of the script and the entry in a repo.
+
+AS_IN_0_3_0 = {
+    ".github/hooks/repofiles.py": "3ef6262c9f5c9cd7f098c20d273a1aa03dd04fbd9c5b3181bdc7504ecdd9a153",
+    ".github/hooks/repofiles.json": "7ca7b21ba56bc7bba8bfe6ba165bb8373380f8a24f4162c85733adb5816a1edd",
+}
+
+
+def profile_for(profile_of, program: str, write: str = "true", keep_out: str = '["LICENSE", ".github/workflows/"]') -> Profile:
+    return profile_of(f'[agents]\nkeep_out = {keep_out}\n\n[agents.hooks.{program}]\nwrite = {write}\ndeny_tools = ["{WORDS[program]["denied"]}"]\n')
+
+
+def do(p: Profile, repo: Repo, **how: bool) -> list[str]:
+    steps = Setup(p, repo, **how).steps()
+    for step in steps:
+        if step.do:
+            step.do()
+    return [step.said for step in steps]
+
+
+def found(p: Profile, repo: Repo, program: str) -> Result | None:
+    return next((r for r in check(p, repo) if r.name == f"agents.hooks.{program}"), None)
+
+
+def test_the_programs_are_the_ones_a_profile_can_name():
+    assert ("copilot", *gateway.PROGRAMS) == PROGRAMS
+
+
+@EACH
+def test_a_new_file_holds_the_entry_and_nothing_else(put, profile_of, tmp_path, program):
+    repo, where = put({"README.md": "# Project\n"}), gateway.PROGRAMS[program]
+    p = profile_for(profile_of, program)
+    assert do(p, repo) == [f"Add {where.script}", f"Add {where.file}"]
+    assert (repo.root / where.file).read_bytes() == gateway.by_hand(program).encode()
+    assert (repo.root / where.script).read_bytes() == gateway.script(program, ["LICENSE", ".github/workflows/"], [WORDS[program]["denied"]]).encode()
+    assert do(p, repo) == []  # twice changes nothing
+    assert found(p, repo, program).state == "fail"  # new files still need staging
+    repo.git("add", "-A")
+    assert found(p, repo, program).state == "ok"
+    saved = tmp_path / "pack.json"
+    saved.write_text(pack(p), encoding="utf-8")
+    assert found(unpack(saved), repo, program).state == "ok"  # a build server reads the same from a pack
+    assert found(profile_for(profile_of, program, keep_out='["other/"]'), repo, program).state == "fail"
+    for kind, what, verdict in [("edit", "LICENSE", PATH), ("edit", "src/main.py", LET), ("denied", "", TOOL)]:  # and the script it wrote judges
+        for tool, args in spellings(program, repo.root, kind, what):
+            judged(repo.root, program, event(program, repo.root, tool, args), verdict)
+
+
+@EACH
+def test_the_owners_file_keeps_everything_and_gains_one_entry(put, profile_of, program):
+    where, before = gateway.PROGRAMS[program], theirs(program)
+    repo = put({where.file: as_written(before, indent=4)})
+    file, p = repo.root / where.file, profile_for(profile_of, program)
+    file.chmod(0o600)
+    assert do(p, repo) == [f"Add {where.script}", f"Add the repofiles gateway to {where.file}"]
+    written = file.read_bytes()
+    after = json.loads(written)
+    assert list(after) == list(before) and list(after["hooks"]) == list(before["hooks"])  # every key, in its place
+    assert after["hooks"][where.event] == [*before["hooks"][where.event], gateway.entry(program)]
+    assert after | {"hooks": after["hooks"] | {where.event: before["hooks"][where.event]}} == before
+    assert written == as_written(after) and "Prüfe".encode() in written  # two spaces, one new line at the end, and their letters as they wrote them
+    assert os.name == "nt" or file.stat().st_mode & 0o777 == 0o600  # and it is no more open to others than it was
+    assert [kept.read_bytes() for kept in (repo.common / "repofiles" / "before").rglob(where.file.replace("/", "__"))] == [as_written(before, indent=4)]
+    assert do(p, repo) == [] and file.read_bytes() == written
+    file.write_bytes(as_written(after, indent=4))  # the owner lays the file out their own way again: nothing in it has to change
+    assert do(p, repo) == [] and file.read_bytes() == as_written(after, indent=4)
+
+
+@EACH
+@pytest.mark.parametrize("mine", [b'{"theme": "theirs",}\n', b'{"hooks": ["theirs"]}\n', b'{"theme": "caf\xe9"}\n'])  # no JSON, no hooks as documented, no UTF-8
+def test_a_file_it_cannot_read_is_left_as_it_is_and_reported(put, profile_of, program, mine):
+    where = gateway.PROGRAMS[program]
+    repo = put({where.file: mine})
+    p = profile_for(profile_of, program)
+    script, left = Setup(p, repo).steps()
+    assert script.said == f"Add {where.script}" and left.do is None and left.said.startswith(f"Left {where.file} alone: it ")
+    assert all(line in left.said for line in gateway.by_hand(program).splitlines())  # the exact entry to add by hand
+    assert len(do(p, repo)) == 2 and len(do(p, repo)) == 1
+    assert (repo.root / where.file).read_bytes() == mine and (repo.root / where.script).is_file()
+    repo.git("add", "-A")
+    said = found(p, repo, program)
+    assert said.state == "fail" and said.said.startswith(f"{where.file} ") and gateway.by_hand(program).rstrip() in said.said
+    off = profile_for(profile_of, program, write="false")
+    assert found(off, repo, program).fixable  # nothing of the gateway's is in that file, and apply can take the script away
+    named = mine + where.script.encode()  # the file names the script somewhere, and still can't be read
+    (repo.root / where.file).write_bytes(named)
+    assert not found(off, repo, program).fixable and where.file in found(off, repo, program).said
+    script, left = Setup(off, repo).steps()
+    assert script.said == f"Remove {where.script}" and left.do is None and left.said.startswith(f"Left {where.file} alone: it ") and "out of it yourself" in left.said
+    assert len(do(off, repo)) == 2 and (repo.root / where.file).read_bytes() == named and not (repo.root / where.script).exists()
+
+
+@EACH
+def test_an_entry_of_its_own_is_put_right_where_it_is(put, profile_of, program):
+    where = gateway.PROGRAMS[program]
+    one, two, three = ({"matcher": name, "hooks": [{"type": "command", "command": f"./{name}.sh"}]} for name in ("one", "two", "three"))
+    old = {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": f"python3 {where.script}", "timeout": 5}]}
+    beside = {"matcher": "three", "hooks": [{"type": "command", "command": f"sh ./{gateway.SCRIPT}"}, *three["hooks"]]}
+    repo = put({where.file: as_written({"hooks": {where.event: [one, old, two, beside, gateway.entry(program)]}})})
+    p = profile_for(profile_of, program)
+    assert do(p, repo) == [f"Add {where.script}", f"Update the repofiles gateway in {where.file}"]
+    assert json.loads((repo.root / where.file).read_bytes()) == {"hooks": {where.event: [one, gateway.entry(program), two, three]}}
+    assert do(p, repo) == []
+
+
+@EACH
+def test_switched_off_it_takes_away_only_its_own(put, profile_of, program):
+    where, before = gateway.PROGRAMS[program], theirs(program)
+    repo = put({where.file: as_written(before, indent=4)})
+    do(profile_for(profile_of, program), repo)
+    repo.git("add", "-A")
+    script = (repo.root / where.script).read_bytes()
+    off = profile_for(profile_of, program, write="false")
+    said = found(off, repo, program)
+    assert said.state == "fail" and said.fixable and where.script in said.said and where.file in said.said
+    assert do(off, repo) == [f"Remove {where.script}", f"Take the repofiles gateway out of {where.file}"]
+    assert (repo.root / where.file).read_bytes() == as_written(before) and not (repo.root / where.script).exists()
+    assert [kept.read_bytes() for kept in (repo.common / "repofiles" / "before").rglob("*" + gateway.SCRIPT)] == [script]  # what it takes away, it keeps a copy of
+    assert do(off, repo) == [] and found(off, repo, program) is None
+
+
+@EACH
+def test_a_file_it_made_goes_again_when_nothing_else_is_in_it(put, profile_of, program):
+    repo, where = put({"README.md": "# Project\n"}), gateway.PROGRAMS[program]
+    do(profile_for(profile_of, program), repo)
+    assert do(profile_for(profile_of, program, write="false"), repo) == [f"Remove {where.script}", f"Remove {where.file}: only the repofiles gateway was in it"]
+    assert not (repo.root / where.file).exists() and not (repo.root / where.script).exists()
+    do(profile_for(profile_of, program), repo)
+    (repo.root / where.file).write_bytes(as_written(json.loads(gateway.by_hand(program)) | {"model": "one-of-theirs"}))
+    assert do(profile_for(profile_of, program, write="false"), repo) == [f"Remove {where.script}", f"Take the repofiles gateway out of {where.file}"]
+    assert (repo.root / where.file).read_bytes() == as_written({"model": "one-of-theirs"})
+
+
+@EACH
+def test_a_script_somebody_changed_by_hand_is_left_alone(put, profile_of, program):
+    repo, where = put({"README.md": "# Project\n"}), gateway.PROGRAMS[program]
+    do(profile_for(profile_of, program), repo)
+    script, book, kept = repo.root / where.script, repo.common / "repofiles" / "written.json", repo.common / "repofiles" / "before"
+    book.unlink()  # as in a teammate's clone, which never wrote the script itself
+    assert do(profile_for(profile_of, program, keep_out='["LICENSE", "private/"]'), repo) == [f"Update {where.script}"]  # only the rules differ
+    left = f"Left {where.script} alone: it isn't as this version of repofiles writes it. To {{}} it and keep a copy: repofiles apply --force"
+    for force, said in [("replace", f"Replace {where.script}, keeping yours in "), ("remove", f"Remove {where.script}, keeping yours in ")]:
+        script.write_text(script.read_text("utf-8").replace("return 2", f"return 0  # so that I can {force} it"), encoding="utf-8", newline="\n")
+        changed, p = script.read_bytes(), profile_for(profile_of, program, write="true" if force == "replace" else "false")
+        assert do(p, repo)[0] == left.format(force) and script.read_bytes() == changed and found(p, repo, program).state == "fail"
+        assert do(p, repo, force=True)[0].startswith(said) and changed in [copy.read_bytes() for copy in kept.rglob("*" + gateway.SCRIPT)]
+        assert not script.exists() if force == "remove" else gateway.unchanged(script.read_text("utf-8"))
+
+
+@EACH
+def test_nothing_is_written_until_a_profile_switches_it_on(put, profile_of, program):
+    repo = put({"README.md": "# Project\n"})
+    quiet = profile_of(f'[agents]\nkeep_out = ["LICENSE"]\n[agents.hooks.{program}]\ndeny_tools = ["Bash"]')
+    assert do(quiet, repo) == [] and found(quiet, repo, program) is None
+    empty = profile_of(f"[agents.hooks.{program}]\nwrite = true")
+    with pytest.raises(Mistake, match="before writing its hook"):
+        Setup(empty, repo).steps()
+    assert found(empty, repo, program).state == "fail"
+    with pytest.raises(Mistake, match="repo-relative paths in agents.keep_out"):
+        Setup(profile_of(f'[agents]\nkeep_out = ["../x"]\n[agents.hooks.{program}]\nwrite = true'), repo).steps()
+    assert do(profile_of(f"[agents.hooks.{program}]\nwrite = false"), repo) == []
+
+
+@EACH
+def test_a_starter_file_cannot_take_the_gateways_place(put, profile_of, program):
+    repo, where = put({"README.md": "# Project\n"}), gateway.PROGRAMS[program]
+    text = f'[agents]\nkeep_out = ["LICENSE"]\n[agents.hooks.{program}]\nwrite = true\n[files.copy]\n"{where.file}" = "mine"'
+    with pytest.raises(Mistake, match="for itself"):
+        Setup(profile_of(text, files={"files/mine": "{}\n"}), repo).steps()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows symlinks may require additional privileges")
+@EACH
+def test_it_never_writes_behind_a_link(put, profile_of, tmp_path, program):
+    repo, where = put({"README.md": "# Project\n"}), gateway.PROGRAMS[program]
+    (tmp_path / "elsewhere").mkdir()
+    (repo.root / where.file.split("/")[0]).symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(Mistake, match="link"):
+        Setup(profile_for(profile_of, program), repo).steps()
+    assert do(profile_for(profile_of, program, write="false"), repo) == [] and not list((tmp_path / "elsewhere").iterdir())
+
+
+def test_the_copilot_files_are_those_of_0_3_0(profile_of):
+    """Copilot's two files must not change by a byte, whatever else a profile switches on."""
+    text = '[agents]\nkeep_out = [".github/workflows/", "LICENSE", "*.lock"]\nafter_edit = ["python-syntax", "trailing-whitespace"]\n'
+    text += '\n[agents.hooks.copilot]\nwrite = true\ndeny_tools = ["bash", "apply_patch"]\n'
+    alone = copilot_files(profile_of(text, "alone"))
+    together = copilot_files(profile_of(text + "".join(f'\n[agents.hooks.{program}]\nwrite = true\ndeny_tools = ["Bash"]\n' for program in gateway.PROGRAMS), "together"))
+    assert together == alone and {name: hashlib.sha256(body.encode()).hexdigest() for name, body in alone.items()} == AS_IN_0_3_0
+
+
+def test_diff_shows_what_apply_would_do(put, profile_of, folder, capsys):
+    put({"README.md": "# Project\n", ".gemini/settings.json": b'{"theme": "theirs",}\n'})
+    profile_of('[agents]\nkeep_out = ["LICENSE"]\n' + "".join(f"\n[agents.hooks.{program}]\nwrite = true\n" for program in gateway.PROGRAMS))
+    assert main(["use", "mine", "--repo", str(folder)]) == 0
+    capsys.readouterr()
+    assert main(["diff", "--repo", str(folder)]) == 0
+    out = capsys.readouterr().out
+    assert all(f"  Add {where.script}\n" in out for where in gateway.PROGRAMS.values()) and "  Add .claude/settings.json\n" in out and "  Add .codex/hooks.json\n" in out
+    assert "- Left .gemini/settings.json alone: it isn't plain JSON, at line 1, column " in out and '"name": "repofiles-gateway"' in out and "5 to do" in out
+    assert not (folder / ".claude").exists() and not (folder / ".codex").exists() and not (folder / ".gemini" / "hooks").exists()
+    assert main(["apply", "--repo", str(folder)]) == 0 and (folder / ".gemini" / "settings.json").read_bytes() == b'{"theme": "theirs",}\n'
+    (folder / ".gemini" / "settings.json").write_bytes(b'{"theme": "theirs"}\n')
+    assert main(["apply", "--repo", str(folder)]) == 0 and "Add the repofiles gateway to .gemini/settings.json" in capsys.readouterr().out
+    git(folder, "add", "-A")
+    assert main(["check", "--repo", str(folder), "--json"]) == 0
+    states = {r["name"]: r["state"] for r in json.loads(capsys.readouterr().out)}
+    assert all(states[f"agents.hooks.{program}"] == "ok" for program in gateway.PROGRAMS) and "agents.hooks.copilot" not in states

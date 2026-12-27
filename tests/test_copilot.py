@@ -78,7 +78,7 @@ def test_opt_in(put, profile_of):
         ('[agents]\nafter_edit = ["shell"]', "agents.after_edit takes"),
         ('[agents.hooks.copilot]\nwrite = "yes"', "write should be a yes/no"),
         ('[agents.hooks.copilot]\ndeny = ["bash"]', "takes write and deny_tools, not 'deny'"),
-        ("[agents.hooks.claude]\nwrite = true", "copilot, not for 'claude'"),
+        ("[agents.hooks.cursor]\nwrite = true", "copilot, claude, codex, gemini, not for 'cursor'"),
         ("[agents.hooks]\ncopilot = true", "should be a table"),
         ('[copilot]\ndeny = ["*"]', "exact tool names"),
         ('[copilot]\nafter_edit = ["shell"]', "agents.after_edit takes"),
