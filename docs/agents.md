@@ -91,7 +91,16 @@ own layout.
   may have changed it by hand. `repofiles apply --force` replaces it and keeps
   a copy in `.git/repofiles/before/`.
 
-## Yes, no, or not said
+## What the switches do
+
+The profile is TOML. `[agents]` controls rules and Markdown. A separate
+`[agents.hooks.<program>]` table controls each gateway. The generated JSON
+files register checks with clients. `.github/repofiles.json` is a snapshot
+for checking a repo. Workflow YAML selects how CI runs. None of those files
+grants a person or a program permission to bypass the host's controls.
+
+`arbiter` is a reserved top-level name. A comment is safe. Any attempt to
+activate it is rejected. The gateways do not request human approval through MCP.
 
 `write` means the same for every agent program, GitHub Copilot's included.
 
@@ -99,7 +108,7 @@ own layout.
 |---|---|---|---|
 | `write = true` | The gateway must be in the repo | Writes the script and the entry | Fails when either is missing, changed or not in Git |
 | `write = false` | The gateway must be gone | Removes nothing. It says what is still there | Fails while the script or the entry is still in the repo. Passes once both are gone |
-| Nothing about that program | repofiles leaves its gateway alone | Does nothing | Says nothing, whether a gateway is in the repo or not |
+| No `write` setting | No installation requested | Leaves files in place and reports any remaining gateway | Fails if gateway parts remain. Otherwise no rule is run |
 
 `apply` never deletes. To switch a gateway off, say `write = false`, take the
 script and the entry out yourself, and `check` tells you when it is done. A
@@ -123,10 +132,15 @@ write = true
 - **Once, for each developer.** Claude Code runs no hook from a settings file
   until the developer accepts its workspace trust dialog for the folder. In a
   run with `-p` it asks nobody and treats the folder as trusted.
-- **Start at the top of the repo.** Claude Code reads `.claude/settings.json`
-  from the folder a session starts in. A session that starts in a subfolder
-  does not run the hook, and nothing is refused there. Claude Code 2.1.358
-  showed exactly that.
+- **Open the Git root as the workspace.** In a Claude Code 2.1.358 trial,
+  a session started in a child folder wrote a protected file. A direct call
+  to the hook in a child folder can find the script through Git. That only
+  helps if the client actually calls the hook.
+- Before starting a session, run `repofiles doctor --repo .` from the folder
+  you plan to open. If it reports a child folder, open the Git root it prints
+  and start a fresh session. A folder trust prompt alone does not establish
+  which settings were loaded. Check the client and try a harmless refusal.
+  [Claude Code hook environment](https://code.claude.com/docs/en/hooks)
 - **When the hook fails.** A hook that crashes or runs out of time (600 seconds)
   lets the call through. Claude Code 2.1.295 and later can turn that round with
   `"onFailure": "block"` on the entry. repofiles does not write that key,
@@ -164,9 +178,10 @@ write = true
 - **Once, for each developer.** Codex loads `.codex/hooks.json` only in a
   project the developer trusts. It then skips a new or changed hook until the
   developer has reviewed and trusted it in `/hooks`. Until then nothing is
-  refused, and `repofiles check` cannot see whether that was done. For a run
-  that nobody watches, Codex has the flag `--dangerously-bypass-hook-trust`,
-  which runs a hook without that review. The trial used it.
+  refused by this hook. Neither `repofiles check` nor `doctor` can verify that
+  approval. The original CLI trial used temporary project trust and skipped
+  the usual hook review for that one run. In normal use review both files
+  in the exact project and inspect `/hooks`. See the [Codex hook guide](https://learn.chatgpt.com/docs/hooks).
 - **It needs Git.** The entry finds the top of the repo with
   `git rev-parse --show-toplevel`, as the example on OpenAI's page does.
 - **When the hook fails.** OpenAI's changelog says a failed hook stops the call

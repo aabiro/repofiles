@@ -40,7 +40,8 @@ def text() -> str:
     out += ["### One check", "", "```toml", "[checks.test]", 'run = "python -m pytest -q"', 'when = ["pre-push", "ci"]', "minutes = 5", "```", "", "| Setting | Kind | What it does |", "|---|---|---|"]
     out += [f"| `{k}` | {v} | {more[k]} |" for k, v in CHECK_KEYS.items()]
     hook = {
-        "write": "`true`: the hook must be in the repo, and `apply` writes it. `false`: it must be gone, and `check` fails until you have taken it out. Left out: repofiles leaves it alone",
+        "write": "`true`: the hook must be in the repo, and `apply` writes it. `false`: it must be gone, and `check` fails until you have taken it out. "
+        "If omitted, the hook stays in place and `check` fails if any of its parts remain",
         "deny_tools": "Tools this program may not use at all. Exact names, in the program's own spelling",
     }
     out += [
@@ -99,7 +100,7 @@ def text() -> str:
     out += [f"| `{k}` | {v} |" for k, v in GITHUB_SECURITY.items()]
     out += ["", "| `github.actions` | What it does |", "|---|---|"] + [f"| `{k}` | {v} |" for k, v in GITHUB_ACTIONS.items()]
     out += ["", "### Files you copy in", "", "These words are filled in: `{{repofiles.repo}}`, `{{repofiles.owner}}`, `{{repofiles.branch}}`, `{{repofiles.year}}`."]
-    reserved = "A name in this table is reserved. A profile can't set it yet. A profile that sets it is refused, with a message that the name is reserved."
+    reserved = "This top-level name is reserved. Leave it unset. A comment is fine. A value, table or nested setting is rejected. No arbiter or MCP approval service runs."
     out += ["", "## Reserved names", "", reserved, "", "| Name | |", "|---|---|"]
     out += [f"| `{name}` | Reserved for future use |" for name in RESERVED]
     return "\n".join(out) + "\n"

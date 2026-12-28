@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +17,8 @@ NOT_HERE = "`lock` doesn't work on Windows. Nothing was changed"
 
 def _all(root: Path) -> list[Path]:
     inside = [p for p in root.rglob("*") if ".git" not in p.relative_to(root).parts and not p.is_symlink()]
+    if any(p.is_file() and p.stat().st_nlink != 1 for p in inside):
+        raise Mistake("A file has more than one name. Refusing to change permissions on shared files")
     return sorted(inside, key=lambda p: -len(p.parts)) + [root]
 
 
@@ -55,10 +59,8 @@ def unlock(root: Path, hard: bool = False) -> None:
 
 
 def is_locked(root: Path) -> bool:
-    try:
-        probe = root / ".probe"
-        probe.write_text("")
-        probe.unlink()
-        return False
-    except OSError:
+    """Inspect the directory only. A write test could replace a user's file."""
+    info = root.stat()
+    if MAC and info.st_flags & (stat.UF_IMMUTABLE | stat.SF_IMMUTABLE):
         return True
+    return (not WINDOWS and not (info.st_mode & 0o222)) or not os.access(root, os.W_OK)

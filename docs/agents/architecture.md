@@ -9,7 +9,8 @@ repofiles reads settings from profiles in `~/.repofiles` and checks or sets up a
 | `schema.py` | The standard: every setting, its kind and its meaning. Start here |
 | `profile.py` | Finds profiles, puts them together, takes the fingerprint |
 | `check.py` | One small function for each rule. Changes nothing |
-| `apply.py` | Sets a repo up. The only file that writes into a repo |
+| `apply.py` | Plans and applies changes to a repository, including backups |
+| `safeio.py` | Validates ordinary file targets and prepares replacement bytes before switching files |
 | `gateway.py` | For Claude Code, Codex and Gemini CLI: the hook's script, and its one entry in a JSON file the owner may already have |
 | `gateway_hook.py`, `copilot_hook.py` | The hook scripts that are copied into a repo. They run there without repofiles |
 | `hooks.py` | What runs on commit and push |

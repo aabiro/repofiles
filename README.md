@@ -32,7 +32,7 @@ In any repo. The first command changes nothing:
 repofiles check --profile solo   # what's wrong with this repo?
 ```
 
-Like what you see? Set it up:
+For a blank setup, start with [Make it yours](#make-it-yours). To try the optional `solo` rules instead, use a disposable clone first.
 
 ```bash
 repofiles use solo
@@ -40,7 +40,7 @@ repofiles diff                   # what would change
 repofiles apply                  # Git settings, hooks, starter files, agent rules
 ```
 
-`apply` never deletes, and never writes over a file you changed.
+Read the plan before applying it. `apply` keeps existing user files when you turn off a gateway. It can add a block to your Markdown or an entry to existing JSON. Check the resulting Git diff, including new files. The tool keeps prior file contents under the Git common directory in `repofiles/before/`. `--force` permits some replacements. A plan can span several files and is not a transaction.
 
 ## Profiles
 
@@ -57,7 +57,18 @@ Put them together, language last: `repofiles use team python`.
 
 ## Make it yours
 
-`repofiles init` makes `~/.repofiles` with a profile of your own:
+Start with `repofiles init` in a new settings directory. It creates `~/.repofiles/profiles/mine/profile.toml` and an empty `agents/project.md` beside it. The initial profile imports no starter rules. It installs no hooks and makes no changes to your repo. The built-in merge conflict check still runs.
+
+If another tool already manages `~/.repofiles`, pick a separate directory before initialization. In a POSIX shell, set `export REPOFILES_HOME="$HOME/.repofiles-cli"`. Use the same setting in your editor, shells and Git processes. Keep your own settings private. Nothing here syncs or backs them up automatically.
+
+1. Write your instructions in `profiles/mine/agents/project.md`.
+2. In `profiles/mine/profile.toml`, set `write = true` under `[agents]` if you want them in `AGENTS.md`. Each gateway has its own switch.
+3. In the repo, run `repofiles use mine` and `repofiles diff`. Inspect the plan, then run `repofiles apply` if it is right. Review and stage only the intended files.
+4. Run `repofiles check` and `repofiles doctor --repo .` in the Git root. The latter checks local files and warns if you selected a child folder for Claude Code. It cannot see which hooks an agent has actually approved or run.
+
+The top-level name `arbiter` is reserved. The comment in a new profile makes no decision and installs no service. Leave it unset. There is no list or graph format and no MCP approval prompt.
+
+For the previous starter, use `repofiles init --example` in a new directory. Existing profiles are left in place. Here is an optional example that imports starter rules and also uses your own page.
 
 ```toml
 about = "The way I like my repos"
@@ -71,7 +82,7 @@ run = "make test"
 when = ["pre-push"]
 
 [agents]
-rules = ["house-style"]          # profiles/mine/agents/house-style.md
+rules = ["project"]              # profiles/mine/agents/project.md
 keep_out = ["migrations/"]
 ```
 
@@ -84,7 +95,7 @@ Push that folder to a private repo. On your next computer: `repofiles init --fro
     └── mine/                    one folder for each profile
         ├── profile.toml         the settings
         ├── agents/
-        │   └── house-style.md   rules for AI agents
+        │   └── project.md       your rules for AI agents
         └── files/
             └── ci.yml           starter files, such as a workflow
 ```
@@ -107,7 +118,7 @@ They live in `.git/hooks`, which Git never pushes. So each clone, on each comput
 
 - A hook of your own is left alone. So is a hooks folder that another tool keeps (`core.hooksPath`). `apply` prints the one line to add there: `repofiles hook <name> "$@"`.
 - On a computer without repofiles, the hook says that nothing was checked and lets the commit through.
-- A repo with no profile is never held up.
+- If the clone has no assignment, the hook warns that no checks ran and allows the operation. If the assigned profile is missing or invalid, the operation stops. Confirm your assignment and the Git hooks with `repofiles doctor --repo .`.
 
 ## Rules for coding agents
 
@@ -138,11 +149,11 @@ deny_tools = ["WebFetch"]
 | Codex CLI | `codex` | A script in `.codex/hooks/`, and one entry in `.codex/hooks.json` | No | Trusts the hook in `/hooks` |
 | Gemini CLI | `gemini` | A script in `.gemini/hooks/`, and one entry in `.gemini/settings.json` | Google's pages don't say | Reads the warning it shows for a new hook |
 
-In the three JSON files, `apply` puts its one entry in place and leaves every other letter of yours as it is. `write` means the same for all four programs. With `true` the hook must be in the repo, and `apply` writes it. With `false` it must be gone: `apply` removes nothing, and `check` fails until you have taken it out. Left out, repofiles leaves that program's hook alone. A hook judges the edits an agent makes with its file tools. A shell command can still change a protected file.
+In the three JSON files, `apply` puts its one entry in place and leaves every other letter of yours as it is. `write` means the same for all four programs. With `true` the hook must be in the repo, and `apply` writes it. With `false` it must be gone: `apply` removes nothing, and `check` fails until you have taken it out. If `write` is missing, repofiles installs nothing and warns about an existing gateway. `check` fails while its parts remain without an explicit choice. A hook judges the edits an agent makes with its file tools. A shell command can still change a protected file.
 
 The hooks follow the vendors' documentation of December 2026. Each was tried once against the program itself, on Linux: Claude Code 2.1.358, Codex CLI 0.179.0, Gemini CLI 0.72.1 and GitHub Copilot's command line program 1.0.126. Copilot cloud agent was not tried. In Claude Code, Codex and Gemini CLI a hook that fails lets the call through. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
 
-`repofiles lock` closes `~/.repofiles`, so an agent can't change your rules by accident. `lock --hard` needs your password to undo.
+`repofiles lock` protects the selected settings directory against accidental changes. The owner can undo a normal lock. `lock --hard` needs administrative privileges, which some machines grant without a password. Git metadata is excluded. A lock does not prevent another process with sufficient privileges from changing permissions. `repofiles doctor` reads the directory status without writing a probe file.
 
 ## GitHub settings
 
@@ -182,10 +193,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: aabiro/repofiles@1d735691e8cad5c554f2a440dbe6aba1de935f7b # v0.4.0
+      - uses: aabiro/repofiles@04756945e18e491f954515cff5d6eee5925090ad # v0.4.1
         with:
           run: "false"
 ```
+
+The example pins the published 0.4.1 action. It lacks the newer warning for an installed gateway with no `write` setting. Pin the reviewed release commit that matches your local checks when it is available.
 
 The action runs `repofiles check --pack .github/repofiles.json`. It checks the files in the checkout against the packed settings. For example, a tracked file matching `files.forbidden` fails the check even when the author used the GitHub web editor.
 
@@ -214,7 +227,7 @@ A borrowed profile can't run anything until you say `repofiles trust someone/web
 
 Each set of rules has a fingerprint. `repofiles check --record result.json` writes which rules a commit was checked against, and what came out. No names, emails or code. `repofiles sign` signs it with your SSH key, and `repofiles verify` checks it.
 
-This shows which rules were used and what the result was. It isn't a certificate, and it doesn't show who wrote the code.
+Choose a new path for each record. A record reports a result and cannot prove the checks actually ran. Verification rejects inconsistent results. To authenticate a record, supply both `--who` and `--signers`. Verification without them checks no signature. A signature identifies the signing key. It cannot establish who wrote the code or who approved release.
 
 ## What it can't do
 

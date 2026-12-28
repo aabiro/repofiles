@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from repofiles import gateway
+from repofiles import gateway, safeio
 from repofiles.profile import Profile
 from repofiles.repo import Repo
 
@@ -310,8 +310,16 @@ def _block(p, repo, files):
     text = read(repo, "AGENTS.md")
     if START not in text:
         return ("fail", "AGENTS.md doesn't have your rules yet", True)
-    now = text[text.index(START) : text.index(END) + len(END)] if END in text else ""
+    if text.count(START) != 1 or text.count(END) != 1 or text.index(END) < text.index(START):
+        return ("fail", "AGENTS.md has ambiguous markers. Review it by hand")
+    now = text[text.index(START) : text.index(END) + len(END)].replace("\r\n", "\n")
     return ("ok", "") if now == agents_block(p) else ("fail", "The rules in AGENTS.md are out of date", True)
+
+
+def _inactive(title: str, on: bool | None, still: list[str]) -> tuple | None:
+    if on is None:
+        return ("fail", gateway.unmanaged(title, still)) if still else None
+    return ("fail", gateway.off(title, still)) if still else ("ok", "")
 
 
 @rule("agents.hooks.copilot")
@@ -319,11 +327,13 @@ def _copilot(p, repo, files):
     from repofiles.apply import copilot_files, copilot_left, hook_for
     from repofiles.schema import Mistake
 
-    if hook_for(p, "copilot").get("write") is False:  # switched off: no part of it may still be in the repo, and a person takes it out
-        still = copilot_left(repo.root)
-        return ("fail", gateway.off("Copilot", still)) if still else ("ok", "")
+    on = hook_for(p, "copilot").get("write")
+    if not on:
+        return _inactive("Copilot", on, copilot_left(repo.root))
     try:
         expected = copilot_files(p)
+        for name in expected:
+            safeio.local(repo.root, name)
     except Mistake as error:
         return ("fail", str(error))
     if not expected:
@@ -334,19 +344,18 @@ def _copilot(p, repo, files):
 
 def _gateway(p: Profile, repo: Repo, files: list[str], name: str) -> tuple | None:
     """One program's gateway. Switched on, its script and its entry are in Git and say what the profile says. Switched off,
-    no part of it is in the repo. A profile that says neither is not asked."""
+    no part of it is in the repo. An installed hook needs an explicit choice."""
     from repofiles.apply import gateway_script, hook_for
     from repofiles.schema import Mistake
 
     program, on = gateway.PROGRAMS[name], hook_for(p, name).get("write")
-    if on is None:
-        return None
     if not on:
-        still = gateway.left(repo.root, name)
-        return ("fail", gateway.off(program.title, still)) if still else ("ok", "")
+        return _inactive(program.title, on, gateway.left(repo.root, name))
     script, file = program.script, program.file
     try:
         text = gateway_script(p, name)
+        safeio.local(repo.root, script)
+        safeio.local(repo.root, file)
     except Mistake as error:
         return ("fail", str(error))
     try:

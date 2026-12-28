@@ -212,12 +212,12 @@ def test_records(put, folder, tmp_path, capsys):
 
 @pytest.mark.skipif(not shutil.which("ssh-keygen"), reason="no ssh-keygen")
 def test_signed_records(put, folder, tmp_path):
-    put({"a": "a\n"})
-    main(["use", "strict", "--repo", str(folder)])
+    put({"a": "a\n"}, "chore: start")
+    assert main(["use", "conventional", "--repo", str(folder)]) == 0
     out, key = tmp_path / "r.json", tmp_path / "key"
-    main(["check", "--repo", str(folder), "--record", str(out)])
-    d = json.loads(out.read_text()) | {"passed": True}
-    out.write_text(json.dumps(d))
+    assert main(["check", "--repo", str(folder), "--record", str(out)]) == 0
+    d = json.loads(out.read_text())
+    assert d["passed"] is True and "fail" not in d["results"].values()
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
     assert main(["sign", str(out), "--key", str(key)]) == 0
     signers = tmp_path / "signers"

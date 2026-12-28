@@ -91,6 +91,10 @@ def left(root: Path, name: str) -> list[str]:
     return ([program.script] if (root / program.script).exists() else []) + ([f"the entry that names {SCRIPT} in {program.file}"] if entered else [])
 
 
+def unmanaged(title: str, still: list[str]) -> str:
+    return f"The {title} gateway has no write setting but these parts remain: {', '.join(still)}. It may still run. Choose write = true or false and review the files"
+
+
 def off(title: str, still: list[str]) -> str:
     """What `apply` and `check` say when a profile switches a gateway off and part of it is still in the repo. One sentence for every program."""
     return f"The profile switches the {title} gateway off, and part of it is still in the repo: {', '.join(still)}. Take it out yourself: repofiles never deletes"

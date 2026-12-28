@@ -1,5 +1,10 @@
 # Gotchas
 
+- A successful `apply` can still require manual review. Read its messages, inspect the Git diff and run `check`. A hook left in a repo can outlive the profile setting that installed it.
+- To locate a missing Claude Code gateway, distinguish the folder where the client started from the Git root that the script can find once called.
+- `doctor` must never create a test file in the settings directory. A name like `.probe` can already belong to the owner.
+- A signature authenticates bytes. The record's summary must also agree with its check results.
+
 - Tests that need a fake key build it from two pieces, or the hook stops the commit.
 - After changing `schema.py`, run `python docs/make_settings.py`. A test fails if you forget.
 - After changing a starter, run `repofiles apply` and `repofiles pack` here, because this repo uses them.

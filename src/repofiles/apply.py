@@ -13,8 +13,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from repofiles import gateway
-from repofiles.hooks import HOOKS, MARK, script
+from repofiles import gateway, safeio
+from repofiles.hooks import HOOKS, script
 from repofiles.profile import Profile
 from repofiles.repo import Repo
 from repofiles.schema import Mistake
@@ -129,8 +129,13 @@ def gateway_script(p: Profile, name: str) -> str:
 class Setup:
     def __init__(self, p: Profile, repo: Repo, force: bool = False):
         self.p, self.repo, self.force = p, repo, force
-        self.book = repo.common / "repofiles" / "written.json"
-        self.wrote: dict[str, str] = json.loads(self.book.read_text("utf-8")) if self.book.is_file() else {}
+        self.book = safeio.local(repo.common, "repofiles/written.json")
+        try:
+            self.wrote: dict[str, str] = json.loads(self.book.read_text("utf-8")) if self.book.is_file() else {}
+        except (ValueError, UnicodeError):
+            raise Mistake("Cannot read the local record of managed files. Nothing was changed") from None
+        if not isinstance(self.wrote, dict):
+            raise Mistake("Invalid local record of managed files. Nothing was changed")
         stamp, n = time.strftime("%Y-%m-%d-%H%M%S"), 1
         self.backup = repo.common / "repofiles" / "before" / stamp
         while self.backup.exists():  # a run earlier in this second keeps its copies there, so this run takes a folder of its own
@@ -141,35 +146,36 @@ class Setup:
 
     def inside(self, name: str) -> Path:
         """A path in the repo. Not outside it, not in .git, and not through a link that leads away."""
-        path = self.repo.root / name
-        root = self.repo.root.resolve()
-        real = path.parent.resolve() / path.name
-        if Path(name).is_absolute() or not real.is_relative_to(root) or ".git" in real.relative_to(root).parts or path.is_symlink():
-            raise Mistake(f"files.copy: {name} isn't a safe place to write")
-        return path
+        return safeio.local(self.repo.root, name)
 
     def aside(self, name: str, path: Path) -> None:
         """Keep what is in a file before it is written again. A copy that is kept is never written over."""
-        self.backup.mkdir(parents=True, exist_ok=True)
-        kept, n = self.backup / name.replace("/", "__"), 1
+        safeio.local(self.repo.common, str(self.backup.relative_to(self.repo.common) / "copy"))
+        self.backup.mkdir(mode=0o700, parents=True, exist_ok=True)
+        flat = name.replace("\\", "__").replace("/", "__")
+        kept, n = self.backup / flat, 1
         while kept.exists():  # the same file a second time in one run: the first copy is the one from before the run
             n += 1
-            kept = self.backup / f"{n}__{name.replace('/', '__')}"
-        kept.write_bytes(path.read_bytes())
+            kept = self.backup / f"{n}__{flat}"
+        target = safeio.local(self.repo.common, str(kept.relative_to(self.repo.common)))
+        safeio.write(target, path.read_bytes(), exclusive=True)
 
     def note(self) -> None:
-        self.book.parent.mkdir(parents=True, exist_ok=True)
-        self.book.write_text(json.dumps(self.wrote, indent=2, sort_keys=True), "utf-8")
+        self.book.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        safeio.write(safeio.local(self.repo.common, "repofiles/written.json"), json.dumps(self.wrote, indent=2, sort_keys=True).encode())
 
     def save(self, name: str, text: str, mode: int = 0o644) -> Callable[[], None]:
+        before = safeio.snapshot(self.inside(name))
+
         def do() -> None:
             path = self.inside(name)
-            if path.exists():
+            if safeio.snapshot(path) != before:
+                raise Mistake(f"{name} changed after the plan was made. Left it alone. Run repofiles diff again")
+            if before is not None:
                 self.aside(name, path)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, "utf-8", newline="\n")
-            path.chmod(mode)
-            self.wrote[name] = _sum(text)
+            safeio.write(path, text.encode(), mode)
+            self.wrote[name] = _sum(text.replace("\r\n", "\n"))
             self.note()
 
         return do
@@ -183,6 +189,8 @@ class Setup:
     def copies(self) -> list[Step]:
         out = []
         for name, source in self.p.get("files.copy", {}).items():
+            if (self.p.get("agents.write") and name == "AGENTS.md") or (self.p.get("agents.claude") and name == "CLAUDE.md"):
+                raise Mistake(f"{name} cannot be both a copied file and a generated rules file")
             path, src = self.inside(name), self.p.find("files", source)
             text = self.fill(src.read_text("utf-8"))
             mode = 0o755 if os.access(src, os.X_OK) else 0o644
@@ -204,27 +212,36 @@ class Setup:
         out = []
         if self.p.get("agents.write"):
             block, path = agents_block(self.p), self.inside("AGENTS.md")
-            now = path.read_text("utf-8") if path.exists() else ""
-            if START in now and END in now:
+            now = path.read_bytes().decode("utf-8") if path.exists() else ""
+            line = "\r\n" if "\r\n" in now else "\n"
+            block = block.replace("\n", line)
+            if START in now or END in now:
+                if now.count(START) != 1 or now.count(END) != 1 or now.index(START) > now.index(END):
+                    raise Mistake("AGENTS.md has incomplete or ambiguous repofiles markers. Review it by hand")
                 text = now[: now.index(START)] + block + now[now.index(END) + len(END) :]
-            elif START in now or END in now:
-                raise Mistake("AGENTS.md has half a repofiles block. Remove the start or end line, then run this again")
             else:
-                text = (now.rstrip() + "\n\n" if now.strip() else "") + block + "\n"
+                separator = "" if not now else line if now.endswith("\n") else line * 2
+                text = now + separator + block + line
             if text != now:
-                out.append(Step("Update the rules in AGENTS.md" if START in now else "Add rules to AGENTS.md", self.save("AGENTS.md", text)))
+                if START in now and self.wrote.get("AGENTS.md") != _sum(now.replace("\r\n", "\n")) and not self.force:
+                    out.append(Step("Left AGENTS.md alone. Review the existing block before using repofiles apply --force"))
+                else:
+                    out.append(Step("Update the rules in AGENTS.md" if START in now else "Add rules to AGENTS.md", self.save("AGENTS.md", text)))
         if self.p.get("agents.claude"):
             path = self.inside("CLAUDE.md")
-            now = path.read_text("utf-8") if path.exists() else ""
+            now = path.read_bytes().decode("utf-8") if path.exists() else ""
             if not re.search(r"(?m)^@AGENTS\.md\s*$", now):
-                text = "@AGENTS.md\n" + ("\n" + now if now.strip() else "")
+                line = "\r\n" if "\r\n" in now else "\n"
+                text = "@AGENTS.md" + line + (line + now if now else "")
                 out.append(Step("Point CLAUDE.md to AGENTS.md", self.save("CLAUDE.md", text)))
         return out
 
     def copilot(self) -> list[Step]:
-        if hook_for(self.p, "copilot").get("write") is False:
+        on = hook_for(self.p, "copilot").get("write")
+        if not on:
             still = copilot_left(self.repo.root)
-            return [Step(gateway.off("Copilot", still))] if still else []
+            message = gateway.off if on is False else gateway.unmanaged
+            return [Step(message("Copilot", still))] if still else []
         out = []
         for name, text in copilot_files(self.p).items():
             path = self.inside(name)
@@ -246,11 +263,10 @@ class Setup:
         out = []
         for name, program in gateway.PROGRAMS.items():
             on = hook_for(self.p, name).get("write")
-            if on is None:
-                continue
             if not on:
                 still = gateway.left(self.repo.root, name)
-                out += [Step(gateway.off(program.title, still))] if still else []
+                message = gateway.off if on is False else gateway.unmanaged
+                out += [Step(message(program.title, still))] if still else []
                 continue
             text = gateway_script(self.p, name)
             try:
@@ -260,7 +276,10 @@ class Setup:
             for file, path in mine.items():
                 if any(self.inside(f).resolve() == path for f in self.p.get("files.copy", {})):
                     raise Mistake(f"The {program.title} gateway needs {file} for itself. Take it out of files.copy")
-            out += self.script_step(program.script, text) + self.entry_step(name)
+            scripts = self.script_step(program.script, text)
+            out += scripts
+            if not any(s.do is None for s in scripts):
+                out += self.entry_step(name)
         return out
 
     def script_step(self, name: str, text: str) -> list[Step]:
@@ -311,11 +330,12 @@ class Setup:
             return [Step(f'Left the hooks alone: another tool keeps them in {own}. Add `repofiles hook <name> "$@"` there')]
         out = []
         for name in HOOKS:
-            path, text = self.repo.common / "hooks" / name, script(name)
-            if path.exists() and MARK not in path.read_text("utf-8", "replace"):
+            path, text = safeio.local(self.repo.common, f"hooks/{name}"), script(name)
+            if path.exists() and path.read_bytes() != text.encode():
                 out.append(Step(f'Left your {name} hook alone. Add this line to it: repofiles hook {name} "$@"'))
-            elif not path.exists() or path.read_text("utf-8") != text:
-                out.append(Step(f"Install the {name} hook", lambda q=path, t=text: _script(q, t)))
+            elif not path.exists() or not os.access(path, os.X_OK):
+                before = safeio.snapshot(path)
+                out.append(Step(f"Install the {name} hook", lambda q=path, t=text, old=before: _script(q, t, old)))
         return out
 
     def steps(self) -> list[Step]:
@@ -333,7 +353,11 @@ def _sum(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _script(path: Path, text: str) -> None:
+def _script(path: Path, text: str, before: tuple[bytes, int] | None) -> None:
+    path = safeio.local(path.parent.parent, f"hooks/{path.name}")
+    if safeio.snapshot(path) != before:
+        raise Mistake(f"{path.name} changed after the plan was made. Left it alone")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, "utf-8", newline="\n")
-    path.chmod(0o755)
+    safeio.write(path, text.encode(), 0o755)
+    if os.name != "nt" and not os.access(path, os.X_OK):
+        path.chmod(stat.S_IMODE(path.stat().st_mode) | stat.S_IXUSR)

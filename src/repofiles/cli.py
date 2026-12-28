@@ -4,20 +4,43 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from repofiles import __version__, apply, github, hooks, lock, profile, record
+from repofiles import __version__, apply, github, hooks, lock, profile, record, safeio
 from repofiles.check import Result, check
 from repofiles.profile import Profile
-from repofiles.repo import Repo, remote_key
-from repofiles.schema import Mistake
+from repofiles.repo import NoProfile, Repo, remote_key
+from repofiles.schema import PROGRAMS, Mistake
 
 MARKS = {"ok": "ok  ", "fail": "FAIL", "skip": "skip"}
 PACK = ".github/repofiles.json"
-FIRST = """# Your own profile. It starts from "base" and changes what you like.
+RESERVATION = "# The top-level name arbiter is reserved for future use. Leave it unset.\n"
+FIRST = (
+    RESERVATION
+    + """# Write your rules in agents/project.md. Set write to true to include them in AGENTS.md.
+# To use examples, add extends = ["base", "agents"] above the first table.
+# Every setting: https://github.com/aabiro/repofiles/blob/main/docs/settings.md
+
+about = "My repository rules"
+
+[agents]
+write = false
+rules = ["project"]
+keep_out = []
+
+# To enable a gateway, first choose paths in keep_out above.
+# Then add a table for each program you want. Other names are copilot, codex and gemini.
+# [agents.hooks.claude]
+# write = true
+"""
+)
+EXAMPLE = (
+    RESERVATION
+    + """# Your own profile. It starts from "base" and changes what you like.
 # Every setting: https://github.com/aabiro/repofiles/blob/main/docs/settings.md
 
 about = "The way I like my repos"
@@ -26,6 +49,7 @@ extends = ["base", "agents"]
 [commits]
 subject_max = 72
 """
+)
 
 
 def chosen(repo: Repo, names: list[str] | None = None) -> Profile:
@@ -40,6 +64,11 @@ def need_trust(p: Profile) -> None:
 def show(results: list[Result], everything: bool) -> int:
     bad = [r for r in results if r.state == "fail"]
     good = [r for r in results if r.state == "ok"]
+    if len(results) == 1 and results[0].name == "files.conflicts":
+        print("Only the built-in merge conflict check ran.")
+    if not good and not bad:
+        print("No active checks ran.")
+        return 0
     if everything:
         print("\n".join(f"{MARKS[r.state]}  {r.name}" for r in results if r.state != "fail") + "\n")
     for title, some in (("For you to fix", [r for r in bad if not r.fixable]), ("`repofiles apply` does these for you", [r for r in bad if r.fixable])):
@@ -52,19 +81,26 @@ def show(results: list[Result], everything: bool) -> int:
 
 
 def c_init(a: argparse.Namespace) -> int:
-    root = profile.home()
+    root = profile.checked_home()
     if root.exists() and any(root.iterdir()):
         raise Mistake(f"{root} is already there. Nothing was changed")
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if a.source:
         if subprocess.run(["git", "clone", "-q", "--", a.source, str(root)]).returncode:
             raise Mistake("Couldn't clone it")
         print(f"Your repofiles are in {root}")
         return 0
-    (root / "profiles" / "mine").mkdir(parents=True)
-    (root / "profiles" / "mine" / "profile.toml").write_text(FIRST, "utf-8")
-    (root / ".gitignore").write_text("from/\ntrusted.json\n", "utf-8")
-    subprocess.run(["git", "init", "-q", str(root)], capture_output=True)
-    print(f"Made {root}\nYour profile: {root / 'profiles' / 'mine' / 'profile.toml'}\nNext, in a repo: repofiles use mine")
+    if subprocess.run(["git", "init", "-q", str(root)], capture_output=True).returncode:
+        raise Mistake(f"Could not initialize Git in {root}")
+    mine = root / "profiles" / "mine"
+    mine.mkdir(parents=True, mode=0o700)
+    profile.private_text(mine / "profile.toml", EXAMPLE if a.example else FIRST)
+    profile.private_text(root / ".gitignore", "from/\ntrusted.json\n")
+    if not a.example:
+        (mine / "agents").mkdir(mode=0o700)
+        profile.private_text(mine / "agents" / "project.md", "")
+        print(f"Your blank rules page: {mine / 'agents' / 'project.md'}\nNo profile rules or hooks are enabled yet. The built-in merge conflict check still runs.")
+    print(f"Made {root}\nYour profile: {mine / 'profile.toml'}\nNext, in a repo: repofiles use mine")
     return 0
 
 
@@ -78,9 +114,8 @@ def c_profiles(a: argparse.Namespace) -> int:
 
 def c_use(a: argparse.Namespace) -> int:
     p = profile.load(a.profile)
-    if not profile.home().is_dir():
-        profile.home().mkdir(parents=True)
     key = a.match or Repo(a.repo).key
+    profile.checked_home().mkdir(mode=0o700, parents=True, exist_ok=True)
     profile.assign(key, a.profile)
     print(f"{key} uses {p.title}\nSee what it would change: repofiles diff\nSee what doesn't match:   repofiles check")
     return 0
@@ -133,17 +168,23 @@ def c_apply(a: argparse.Namespace) -> int:
             s.do()
         print(("  " if s.do else "- ") + s.said)
     todo = sum(s.do is not None for s in steps)
-    print("Nothing to change" if not todo else f"{todo} to do. To do them: repofiles apply" if only_look else f"Done: {todo}")
+    if not steps:
+        print("Nothing to change")
+    if todo:
+        print(f"{todo} to do. To do them: repofiles apply" if only_look else f"Done: {todo}")
+    if len(steps) > todo:
+        print(f"Needs manual review: {len(steps) - todo}. Run repofiles check to see what still fails.")
     return 0
 
 
 def c_hook(a: argparse.Namespace) -> int:
     repo = Repo(".")
     try:
-        p = chosen(repo)
-    except Mistake as e:
-        print(f"repofiles: {e}", file=sys.stderr)
-        return 0  # a repo with no profile is not held up
+        names = repo.names()
+    except NoProfile as e:
+        print(f"repofiles: {e}. No checks ran", file=sys.stderr)
+        return 0
+    p = profile.load(names)  # An assigned but unreadable profile must stop the operation.
     need_trust(p)
     faults = hooks.hook(p, repo, a.name, a.args, sys.stdin.read() if a.name == "pre-push" else "")
     if faults:
@@ -196,7 +237,11 @@ def c_get(a: argparse.Namespace) -> int:
         name = name.split("/")[0]
     if not profile.NAME.match(name):
         raise Mistake(f"Can't make a name out of {a.url}")
-    into = profile.home() / "from" / name
+    root = profile.checked_home()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    into = root / "from" / name
+    if into.is_symlink() or into.parent.is_symlink():
+        raise Mistake("The directory for borrowed profiles cannot be a link")
     if into.exists():
         r = subprocess.run(["git", "-C", str(into), "pull", "-q", "--ff-only"])
         if r.returncode:
@@ -225,7 +270,7 @@ def c_trust(a: argparse.Namespace) -> int:
 
 
 def c_lock(a: argparse.Namespace) -> int:
-    root = profile.home()
+    root = profile.checked_home(changing_lock=True)
     if not root.is_dir():
         raise Mistake("There is no ~/.repofiles yet")
     getattr(lock, a.command)(root, a.hard)
@@ -236,9 +281,16 @@ def c_lock(a: argparse.Namespace) -> int:
 def c_pack(a: argparse.Namespace) -> int:
     repo = Repo(a.repo)
     p = chosen(repo)
-    path = repo.root / PACK
+    path = safeio.local(repo.root, PACK)
+    packed = profile.pack(p).encode()
+    if path.is_file():
+        if path.read_bytes() == packed:
+            print(f"{PACK} is up to date")
+            return 0
+        profile.unpack(path)  # A different file at this name belongs to the owner.
+        apply.Setup(p, repo).aside(PACK, path)
     path.parent.mkdir(exist_ok=True)
-    path.write_text(profile.pack(p), "utf-8")
+    safeio.write(path, packed, 0o644)
     print(f"Wrote {PACK}. Commit it, and a build server can check this repo without your ~/.repofiles")
     return 0
 
@@ -252,15 +304,65 @@ def c_verify(a: argparse.Namespace) -> int:
     repo = Repo(a.repo)
     p = profile.load(a.profile) if a.profile else None
     lines = record.verify(Path(a.record), repo, p, Path(a.signers) if a.signers else None, a.who)
+    if not a.signers:
+        print("Signature not checked. Supply --signers and --who to verify a signer.")
     for good, said in lines:
         print(f"{'ok  ' if good else 'FAIL'}  {said}")
     return 0 if all(g for g, _ in lines) else 1
 
 
+def _diagnose_repo(folder: Path) -> int:
+    repo = Repo(folder)
+    print(f"Git root: {repo.root}")
+    p = chosen(repo)
+    print(f"{repo.key} uses {p.title}")
+    bad = 0
+    if not profile.trusted(p):
+        print("FAIL  This profile has not been trusted at its current fingerprint")
+        bad += 1
+    if p.get("git.hooks"):
+        problems = hooks.installation(repo)
+        if problems:
+            print("FAIL  " + "\nFAIL  ".join(problems))
+            bad += 1
+        else:
+            print("ok    Local Git hook files match and are executable")
+    else:
+        print("Git hooks are not requested by this profile")
+    results = {r.name: r for r in check(p, repo) if r.name.startswith("agents.hooks.")}
+    for program in PROGRAMS:
+        row = results.get(f"agents.hooks.{program}")
+        hook = apply.hook_for(p, program)
+        if program == "claude" and hook.get("write") is True:
+            launch = os.environ.get("CLAUDE_PROJECT_DIR")
+            if folder.resolve() != repo.root.resolve() or (launch and Path(launch).resolve() != repo.root.resolve()):
+                print(f"FAIL  claude: open {repo.root} as the project and start a new session at that root. A child session may miss the hook")
+                bad += 1
+        if row and row.state == "fail":
+            print(f"FAIL  {program}: {row.said}")
+            bad += 1
+        elif hook.get("write") is True:
+            print(f"ok    {program}: gateway files match. Client trust and execution are unverified")
+            if program == "codex":
+                print("      Review the entry and script, then check /hooks in the trusted local project")
+        elif hook.get("write") is False:
+            print(f"ok    {program}: off, no gateway found")
+        elif hook:
+            print(f"FAIL  {program}: settings without write do not install a gateway")
+            bad += 1
+        else:
+            print(f"      {program}: no choice, no gateway found")
+    return bad
+
+
 def c_doctor(a: argparse.Namespace) -> int:
     root = profile.home()
     print(f"repofiles {__version__}, Python {sys.version.split()[0]}")
-    print(f"Your repofiles: {root}" + ("" if root.is_dir() else " (not made yet: repofiles init)") + (", locked" if root.is_dir() and lock.is_locked(root) else ""))
+    note = " (not made yet: repofiles init)"
+    if root.is_dir():
+        note = " (directory locked or read-only)" if lock.is_locked(root) else " (directory writable)"
+    print(f"Your repofiles: {root}{note}")
+    profile.checked_home(changing_lock=True)
     for tool, why in (("git", "everything"), ("gh", "the github command"), ("ssh-keygen", "sign and verify")):
         print(f"{tool}: {shutil.which(tool) or 'not found, needed for ' + why}")
     bad = 0
@@ -271,6 +373,8 @@ def c_doctor(a: argparse.Namespace) -> int:
             bad += 1
             print(f"FAIL  {name}: {e}")
     print(f"{len(profile.listing()) - bad} profiles read without a problem")
+    if a.repo is not None:
+        bad += _diagnose_repo(Path(a.repo))
     return 1 if bad else 0
 
 
@@ -287,7 +391,9 @@ def parser() -> argparse.ArgumentParser:
         return s
 
     s = add("init", c_init, "Make ~/.repofiles, or bring yours from another computer")
-    s.add_argument("--from", dest="source", help="Git address of your own repofiles")
+    choice = s.add_mutually_exclusive_group()
+    choice.add_argument("--from", dest="source", help="Git address of your own repofiles")
+    choice.add_argument("--example", action="store_true", help="start with the base and agents profiles instead of a blank rules page")
     add("profiles", c_profiles, "List the profiles you can use")
     s = add("use", c_use, "Choose the profiles for a repo", True)
     s.add_argument("profile", nargs="+")
@@ -329,7 +435,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--profile", nargs="+", help="also compare the rules")
     s.add_argument("--signers", help="an SSH allowed_signers file")
     s.add_argument("--who", help="whose signature to expect")
-    add("doctor", c_doctor, "Check that everything is in place")
+    s = add("doctor", c_doctor, "Check the settings directory without writing to it")
+    s.add_argument("--repo", help="also inspect the selected profile, local Git hooks and four gateway installations")
     s = add("hook", c_hook, "Run a Git hook. Git calls this for you")
     s.add_argument("name", choices=hooks.HOOKS)
     s.add_argument("args", nargs="*")
@@ -341,6 +448,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return a.run_it(a)
     except Mistake as e:
+        print(f"repofiles: {e}", file=sys.stderr)
+        return 2
+    except UnicodeError:
+        print("repofiles: a text file is not valid UTF-8. Review it before making changes", file=sys.stderr)
+        return 2
+    except OSError as e:
         print(f"repofiles: {e}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

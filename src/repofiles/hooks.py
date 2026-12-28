@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
 
+from repofiles import safeio
 from repofiles.check import as_text, commands, commit_faults, matches, message_faults, run_command, secrets_in
 from repofiles.profile import Profile
 from repofiles.repo import Repo
@@ -26,6 +28,23 @@ elif command -v repofiles >/dev/null 2>&1; then
 fi
 echo "repofiles isn't installed here, so nothing was checked." >&2
 """
+
+
+def installation(repo: Repo) -> list[str]:
+    """Explain when Git will not use the expected local hooks."""
+    other = repo.git("config", "--get", "core.hooksPath", ok=(0, 1)).strip()
+    if other:
+        return [f"Git uses core.hooksPath = {other}. Check its integration by hand"]
+    problems = []
+    for name in HOOKS:
+        path = safeio.local(repo.common, f"hooks/{name}")
+        if not path.is_file():
+            problems.append(f"{name} is missing")
+        elif path.read_bytes() != script(name).encode():
+            problems.append(f"{name} differs from the generated hook")
+        elif not os.access(path, os.X_OK):
+            problems.append(f"{name} is not executable")
+    return problems
 
 
 def commit_msg(p: Profile, repo: Repo, file: str) -> list[str]:

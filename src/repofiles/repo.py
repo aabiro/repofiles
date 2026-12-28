@@ -11,6 +11,10 @@ from repofiles import profile
 from repofiles.schema import Mistake
 
 
+class NoProfile(Mistake):
+    """The repository has no assignment. An invalid assignment is a different error."""
+
+
 class Repo:
     def __init__(self, path: Path | str = "."):
         r = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
@@ -63,7 +67,7 @@ class Repo:
         for pattern in sorted((k for k in book if "*" in k), key=len, reverse=True):
             if fnmatch.fnmatchcase(self.key, pattern):
                 return book[pattern]
-        raise Mistake(f"No profile chosen for {self.key}. Try: repofiles use base")
+        raise NoProfile(f"No profile chosen for {self.key}. Try: repofiles use base")
 
 
 def remote_key(url: str) -> str:

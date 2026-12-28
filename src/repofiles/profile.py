@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from repofiles import lock, safeio
 from repofiles.schema import Mistake, validate
 
 STARTERS = Path(__file__).parent / "starters"
@@ -19,6 +20,34 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?\Z")
 
 def home() -> Path:
     return Path(os.environ.get("REPOFILES_HOME") or Path.home() / ".repofiles")
+
+
+def checked_home(*, changing_lock: bool = False) -> Path:
+    """Do not make a different application's data part of this CLI's settings."""
+    root = home().absolute()
+    default = Path.home() / ".repofiles"
+    folder = root.resolve()
+    if folder in (Path.home().resolve(), *Path.home().resolve().parents) or root.is_symlink():
+        raise Mistake("Choose a dedicated directory for REPOFILES_HOME")
+    if folder != default.resolve() and folder.is_relative_to(default.resolve()):
+        raise Mistake("Choose a separate REPOFILES_HOME outside ~/.repofiles")
+    if root.exists():
+        if not root.is_dir():
+            raise Mistake(f"{root} is not a directory")
+        if (
+            any(root.iterdir())
+            and not any((root / n).is_file() for n in ("repos.json", "trusted.json"))
+            and not (any(root.glob("profiles/*/profile.toml")) or any(root.glob("from/*/profiles/*/profile.toml")))
+        ):
+            raise Mistake(f"{root} already contains other files. Choose a separate REPOFILES_HOME, for example ~/.repofiles-cli")
+        if not changing_lock and lock.is_locked(root):
+            raise Mistake(f"{root} is locked or read-only")
+    return root
+
+
+def private_text(path: Path, text: str) -> None:
+    """New settings belong to their creator. Do not write through a link."""
+    safeio.write(path, text.encode())
 
 
 @dataclass
@@ -66,7 +95,11 @@ def listing() -> list[tuple[str, str, str]]:
             name = f"{file.parents[2].name}/{file.parent.name}" if kind == "borrowed" else file.parent.name
             if name not in seen and NAME.match(name):
                 seen.add(name)
-                out.append((name, kind, tomllib.loads(file.read_text("utf-8")).get("about", "")))
+                try:
+                    about = tomllib.loads(file.read_text("utf-8")).get("about", "")
+                except tomllib.TOMLDecodeError:
+                    about = "Invalid TOML. Run repofiles doctor"
+                out.append((name, kind, about))
     return out
 
 
@@ -152,10 +185,11 @@ def pack(p: Profile) -> str:
 def unpack(path: Path) -> Profile:
     try:
         d = json.loads(path.read_text("utf-8"))
-        assert d["repofiles_pack"] == 1
+        if type(d["repofiles_pack"]) is not int or d["repofiles_pack"] != 1 or not isinstance(d["settings"], dict):
+            raise ValueError
         settings = validate(d["settings"], path.name)
         return Profile(list(d["profiles"]), settings, [], str(d["fingerprint"]))
-    except (OSError, ValueError, KeyError, AssertionError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError):
         raise Mistake(f"{path} is not a repofiles pack") from None
 
 
@@ -164,15 +198,21 @@ def unpack(path: Path) -> Profile:
 
 def _book(name: str) -> dict[str, Any]:
     file = home() / name
-    return json.loads(file.read_text("utf-8")) if file.is_file() else {}
+    try:
+        data = json.loads(file.read_text("utf-8")) if safeio.ordinary(file) else {}
+    except (UnicodeError, json.JSONDecodeError):
+        raise Mistake(f"Cannot read {file}. Your settings were left alone") from None
+    if not isinstance(data, dict):
+        raise Mistake(f"Expected a table in {file}")
+    return data
 
 
 def _write_book(name: str, data: dict[str, Any]) -> None:
-    file = home() / name
-    if not home().is_dir():
+    file = checked_home() / name
+    if not file.parent.is_dir():
         raise Mistake("There is no ~/.repofiles yet. Run: repofiles init")
     try:
-        file.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", "utf-8")
+        private_text(file, json.dumps(data, indent=2, sort_keys=True) + "\n")
     except PermissionError:
         raise Mistake("Your repofiles are locked. Run: repofiles unlock") from None
 
