@@ -250,6 +250,8 @@ def c_github(a: argparse.Namespace) -> int:
         print(f"  {c.said}")
     for n in notes:
         print(f"- {n}")
+    if notes:
+        raise Mistake("GitHub checks are incomplete. No changes were made. Resolve the warnings and try again")
     if not changes:
         print("Nothing to change")
         return 0
@@ -257,29 +259,32 @@ def c_github(a: argparse.Namespace) -> int:
         print(f"\n{len(changes)} to change. To do it: repofiles github --apply")
         return 1
     need_trust(p)
+
+    def describe() -> dict:
+        current, problems = github.plan(p, slug)
+        if problems or current != changes:
+            raise Mistake("GitHub settings changed or the recheck is incomplete. No changes were made. Plan them again")
+        return {"target": slug, "requests": [vars(c) for c in current]}
+
     if p.get("arbiter"):
-        if notes:
-            raise Mistake("GitHub checks are incomplete. No change was authorized")
-
-        def describe() -> dict:
-            current, problems = github.plan(p, slug)
-            if current != changes or problems:
-                raise Mistake("GitHub settings changed or could not be verified. Plan them again")
-            return {"target": slug, "requests": [vars(c) for c in current]}
-
         arbiter.approve(p, repo, "Change GitHub settings", describe)
-    elif not a.yes:
-        try:
-            if input(f"\nChange these on {slug}? Type yes: ").strip().lower() != "yes":
-                print("Nothing was changed")
-                return 1
-        except EOFError:
-            raise Mistake("Nobody is here to say yes. Add --yes if you mean it") from None
+    else:
+        if not a.yes:
+            try:
+                if input(f"\nChange these on {slug}? Type yes: ").strip().lower() != "yes":
+                    print("Nothing was changed")
+                    return 1
+            except EOFError:
+                raise Mistake("Nobody is here to say yes. Add --yes if you mean it") from None
+        describe()
     bad = github.carry_out(changes)
     for b in bad:
         print(f"FAIL  {b}")
-    print(f"Done: {len(changes) - len(bad)}")
-    return 1 if bad else 0
+    if bad:
+        print(f"Stopped. GitHub confirmed {len(changes) - len(bad)} of {len(changes)} requests. Earlier changes may already be live")
+        return 1
+    print(f"Done: {len(changes)}")
+    return 0
 
 
 def c_get(a: argparse.Namespace) -> int:
@@ -487,7 +492,7 @@ def parser() -> argparse.ArgumentParser:
     s = add("github", c_github, "Compare the settings on GitHub. Changes nothing without --apply", True)
     s.add_argument("--name", help="owner/repo, if it isn't the origin")
     s.add_argument("--apply", action="store_true", help="make the changes, after asking")
-    s.add_argument("--yes", action="store_true", help="don't ask")
+    s.add_argument("--yes", action="store_true", help="skip the ordinary prompt only. Verification and Arbiter still apply")
     s = add("get", c_get, "Get somebody else's profiles, or update them")
     s.add_argument("url")
     s = add("trust", c_trust, "Allow a borrowed profile to run its commands")

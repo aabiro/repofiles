@@ -95,7 +95,7 @@ That is the only supported method. The root name stays reserved. No client is se
 |---|---|
 | `apply`, including `--force` | The file and Git configuration plan. Unresolved manual steps stop the guarded apply. A no-op needs no approval. |
 | `pack` | The destination and proposed bytes. Inspect packs for private commands or values before sharing. |
-| `github --apply`, including `--yes` | The repository and planned API changes. A ruleset update may replace a whole rule. Review the complete plan and verify the server afterwards. |
+| `github --apply`, including `--yes` | The repository and planned API changes. A ruleset update can replace a whole policy. Incomplete reads stop the plan. If a write times out, check the server and compare again before retrying. |
 | `use` | Replacing an existing guarded assignment. Initial setup and edits to settings on disk require a trusted owner. |
 | `check --run` | The selected profile's check commands. Packs and overrides cannot supply approved commands in this mode. Inspect the code the commands run. |
 | Installed Git hooks | Pre-commit shows staged object IDs and paths. Pre-push shows destination and ref updates. Check the actual staged diff before approving. Message validation runs separately. |

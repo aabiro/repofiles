@@ -4,6 +4,8 @@ The versions follow [Semantic Versioning](https://semver.org). While the version
 
 ## 0.5.0
 
+- GitHub comparisons now stop on incomplete reads, including missing ruleset bypass lists and unavailable label pages. Changes are checked again before writing. After a failed or uncertain write, inspect GitHub and compare again before trying anything else. Earlier requests may already have succeeded.
+
 - Repofiles runs on its own. `init` starts with an empty rule page and no client integrations. Choose `init --example` for an example. The `agents`, `solo`, `team` and `open-source` starters keep shared instructions in `AGENTS.md`. To continue generating the Claude pointer, set `claude = true` under `[agents]`. Existing files stay in place. Refresh reviewed packs after updating a profile.
 - [Arbiter](docs/arbiter.md) adds optional, single-use WebAuthn approval to selected local actions. It needs the `arbiter` extra, trusted enrollment and a local listener. The generated guarded gateways refuse unsupported calls. Confirm delivery and enforcement in each client. A program with the owner's permissions can still act outside the hooks.
 - `apply` preserves existing gateway files when a switch is disabled or omitted. It warns about leftover components, and `check` fails until the owner resolves them. Review the plan and the resulting changes. Guarded apply stops on unresolved manual steps.

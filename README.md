@@ -172,7 +172,11 @@ repofiles github --apply         # asks first
 
 It covers merge settings, branch and tag rules, security, Actions, labels and topics. It uses the [GitHub CLI](https://cli.github.com), so it never sees your token. It cannot make a repo public, rename it, archive it or delete the repository. Updating a named ruleset can replace existing protections. Compare the entire rule before applying it.
 
-On GitHub's free plan, branch rules only work in public repos. The Git hooks still guard your own pushes.
+A comparison returns 0 when the requested settings match, 1 when a complete plan has changes, and 2 when a required read fails or is incomplete. A failed read stops the whole plan, including `--apply --yes`. Repofiles checks the plan again before writing. Each GitHub CLI request has a 30-second limit.
+
+A sequence of GitHub writes can stop halfway through. A lost response can mean GitHub made the change. Repofiles stops at the first refusal or uncertain response, reports which requests were skipped and does not retry the write. Check the actual repository and run `repofiles github` again with the same target before considering another apply. Keep your previous settings for recovery.
+
+Rule availability depends on the repository's visibility and plan. The Git hooks still guard local operations when installed and active.
 
 ## On a build server
 

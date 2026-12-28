@@ -1,5 +1,7 @@
 # Gotchas
 
+- GitHub can omit `bypass_actors` for a reader without write access. A hidden list is unknown. Stop the whole plan when verification is incomplete. A failed read can be retried with a new comparison. A timed-out write may already have taken effect.
+
 - The standard gateway and the [guarded gateway](../arbiter.md) handle unsupported calls differently. The latter requires the package and its optional extra under `python3 -I`. Testing the command directly cannot prove that a client found it or honored its decision.
 - A verified browser response can be followed by a refused operation when the plan changes. Check the final exit status and resulting files.
 - `agents.claude` requests the instruction pointer. `agents.hooks.claude.write` requests a gateway. They are independent. A previously generated pointer stays in place.
