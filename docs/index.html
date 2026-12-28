@@ -1,0 +1,1857 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Learn how to use repofiles 0.5.0. Set up a Git profile, preview changes, check commits and require passkey approval for agent gateways.">
+<meta name="referrer" content="no-referrer">
+<title>Quick start · repofiles 0.5.0</title>
+<link rel="icon" type="image/svg+xml" href="mark.svg">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar">
+<div class="line">
+ <a class="brand" href="#start" aria-label="repofiles documentation home"><img src="mark.svg" alt="" width="37" height="37"><span>repofiles</span></a>
+ <span class="slash" aria-hidden="true">/</span><span class="docname">Docs</span>
+ <a class="version" href="https://github.com/aabiro/repofiles/releases/tag/v0.5.0">v0.5.0</a>
+ <div class="spacer"></div>
+ <button class="find enhanced" id="open-search" aria-label="Search documentation" aria-haspopup="dialog"><svg class="svg i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5.5 5.5"/></svg><span>Search docs</span><kbd>/</kbd></button>
+ <nav class="links" aria-label="Project links">
+ <a href="https://github.com/aabiro/repofiles" aria-label="GitHub repository">GitHub <svg class="svg i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6 M7 6h11v11"/></svg></a>
+ <a href="https://pypi.org/project/repofiles/0.5.0/" aria-label="PyPI package">PyPI <svg class="svg i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6 M7 6h11v11"/></svg></a>
+ </nav>
+ <button class="icon enhanced" aria-label="Switch to dark theme" id="theme" type="button"><svg class="svg i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A8.7 8.7 0 0 1 10 3.5a8.8 8.8 0 1 0 10.5 10.5Z"/></svg><svg class="svg i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+ <button class="icon enhanced" id="menu" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation"><svg class="svg i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+</div>
+</header>
+<div class="layout">
+<aside class="side" id="sidebar">
+<div class="shead"><span>Documentation</span><button class="icon" id="close-menu" aria-label="Close navigation"><svg class="svg i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
+<nav aria-label="Documentation" id="chapters"><div class="eyebrow">Get started</div>
+<a href="#start"><svg class="svg i-start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m6.5 9 3 3-3 3m6 0H17"/></svg><span>Quick start</span></a>
+<a href="#profiles"><svg class="svg i-profiles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg><span>Profiles</span></a>
+<a href="#applying"><svg class="svg i-applying" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h8m-8 7h6m3-2 3 3 5-7"/></svg><span>Apply and verify</span></a>
+<a href="#git-hooks"><svg class="svg i-git-hooks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6v12m1-5c9 0 11-2 11-6"/><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="5" r="2"/></svg><span>Git hooks</span></a>
+<div class="eyebrow">Coding agents</div>
+<a href="#instructions"><svg class="svg i-instructions" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.7h10L20 8v13H5Zm9 0V9h6M8 12h8M8 16h6"/></svg><span>Agent instructions</span></a>
+<a href="#gateways"><svg class="svg i-gateways" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V5h14v15M2 20h6m8 0h6M9 13h6m-3-3 3 3-3 3"/></svg><span>The gateway</span></a>
+<a href="#arbiter"><svg class="svg i-arbiter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="m8 12 3 3 5-6"/></svg><span>Arbiter</span></a>
+<a href="#clients"><svg class="svg i-clients" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8 21h8m-4-3v3M7 11h3m4 0h3"/></svg><span>CLI clients</span></a>
+<a href="#copilot"><svg class="svg i-copilot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5 6 14 12M5 18 19 6M12 3v18"/></svg><span>GitHub Copilot</span></a>
+<div class="eyebrow">GitHub</div>
+<a href="#github"><svg class="svg i-github" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h7m4 0h9M2 17h11m4 0h5"/><circle cx="11" cy="6" r="2"/><circle cx="15" cy="17" r="2"/></svg><span>Repository settings</span></a>
+<a href="#pulls"><svg class="svg i-pulls" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10m6-12h2q4 0 4 4v8m-3-15-3 3 3 3"/></svg><span>Pull requests</span></a>
+<div class="eyebrow">Reference</div>
+<a href="#settings"><svg class="svg i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3ZM3 10h18M9 10v9"/></svg><span>All settings</span></a>
+<a href="#safety"><svg class="svg i-safety" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span>Safety and records</span></a>
+<a href="#trouble"><svg class="svg i-trouble" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3 2 2 0 0 0-1 2m0 3h.01"/></svg><span>Troubleshooting</span></a>
+<a href="#origin"><svg class="svg i-origin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3ZM3 5l9 8 9-8"/></svg><span>A note from Aaryn</span></a></nav>
+<div class="side-end">
+ <a href="https://github.com/aabiro/repofiles/releases/tag/v0.5.0">Release notes <svg class="svg i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6 M7 6h11v11"/></svg></a>
+ <a href="https://github.com/aabiro/repofiles/issues/new?template=bug.yml">Report a bug <svg class="svg i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6 M7 6h11v11"/></svg></a>
+ <a href="https://github.com/aabiro/repofiles/security/advisories/new">Private security report <svg class="svg i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6 M7 6h11v11"/></svg></a>
+</div>
+</aside>
+<div class="shade" hidden></div>
+<main id="content" tabindex="-1">
+ <div class="crumb enhanced"><span id="part"></span><svg class="svg i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span id="topic"></span></div>
+<article id="start" aria-label="Quick start" data-group="Get started">
+<div class="hero">
+<div class="intro"><h1>Dotfiles for<br/>your <em>Git repos.</em></h1>
+<p>Set up hooks, checks and agent instructions once. Reuse them across projects.</p></div>
+<svg aria-hidden="true" class="graphic" viewbox="0 0 96 92">
+<path d="M9 14V9h5m68 0h5v5M9 78v5h5m68 0h5v-5" fill="none" stroke="#568782" stroke-width=".4"></path>
+<g transform="translate(13 11) scale(1.1)"> <path d="M8 30A24 8 0 0 1 56 30" fill="none" stroke="#589a97" stroke-width="1.25"></path>
+<g fill="#83ecda" paint-order="stroke" stroke="#0a1c20" stroke-linejoin="round" stroke-width="2.6">
+<path d="M10 13 16.6 10.3 29.6 47.2 27.4 48Z"></path>
+<path d="M28.5 7H35.5L33.25 47H30.75Z"></path>
+<path d="M54 13 47.4 10.3 34.4 47.2 36.6 48Z"></path>
+</g>
+<path d="M8 30A24 8 0 0 0 56 30" fill="none" stroke="#0a1c20" stroke-width="4.5"></path>
+<path d="M8 30A24 8 0 0 0 56 30" fill="none" stroke="#f5fffc" stroke-linecap="round" stroke-width="1.9"></path>
+<circle cx="32" cy="54.1" fill="#f5fffc" r="2.65"></circle>
+</g>
+</svg></div><h2 id="install">Install</h2>
+<p>Choose one installer. You need <strong>Git</strong> and <strong>Python 3.11 or later</strong>. The base CLI works locally without an agent, account or CI service.</p>
+<div class="enhanced install">
+<div class="tools"><div aria-label="Installer" class="choices" role="group">
+<button aria-pressed="true" data-tool="uv" type="button">uv</button>
+<button aria-pressed="false" data-tool="pipx" type="button">pipx</button>
+<button aria-pressed="false" data-tool="pip" type="button">pip</button></div>
+<label><input id="pin" type="checkbox"/>Pin 0.5.0</label></div>
+<pre><code class="language-bash" id="install-command">uv tool install repofiles</code></pre>
+<p class="help" id="install-help">Install a standalone command with uv.</p></div><noscript><p>Install one standalone command with <code>uv tool install repofiles</code> or <code>pipx install repofiles</code>. For an active virtual environment, use <code>python -m pip install repofiles</code>.</p></noscript>
+<p>Check <code>repofiles --version</code> in the terminal you’ll use. On Windows, install Git for Windows. For human approval on Linux or macOS, see <a href="#install-with-arbiter">Install with Arbiter</a>.</p>
+<blockquote>
+<p><strong>Already have a gateway?</strong> Pause the client and <a href="#arbiter-upgrade-an-existing-gateway">check the upgrade steps</a> first. An old hook can stay active after you upgrade the package.</p>
+</blockquote>
+<h2 id="try-a-read-only-check">Try a read-only check</h2>
+<p>Open a trusted Git repo and compare it with the built-in <code>solo</code> profile.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">repofiles check --profile solo
+</code></pre></div>
+<p>A profile is a reusable set of rules. The check tells you what already matches and what needs attention. Exit code <code>1</code> can mean the repo differs from the profile. This command leaves the repo alone.</p>
+<h2 id="set-up-your-first-repo">Set up your first repo</h2>
+<p>Suppose you want to keep <code>.env</code> out of commits in two repos. Write the rule once and select the same profile in each clone. If another tool manages <code>~/.repofiles</code>, <a href="#make-it-yours">choose a separate settings folder</a> first.</p>
+<h3 id="1-create-a-profile">1. Create a profile</h3>
+<p>Run this once. It creates a profile called <code>mine</code> without enabling hooks or agent integrations.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">repofiles init
+</code></pre></div>
+<h3 id="2-add-your-rule">2. Add your rule</h3>
+<p>Add these tables to the new <code>~/.repofiles/profiles/mine/profile.toml</code> or the path printed by <code>init</code>. Keep the settings you already have. If a table exists, edit it in place.</p>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[git]
+hooks = true
+
+[files]
+forbidden = [".env"]
+</code></pre></div>
+<h3 id="3-preview-the-changes">3. Preview the changes</h3>
+<p>From the first repo’s Git root, select the profile, then check the plan. Selection saves your choice in the settings directory. The preview leaves your repo as it is.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">repofiles use mine
+repofiles diff
+</code></pre></div>
+<h3 id="4-apply-and-verify">4. Apply and verify</h3>
+<p>If the plan matches your intent, apply it. Confirm the hooks are active and check the files.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">repofiles apply
+repofiles doctor --repo .
+repofiles check
+</code></pre></div>
+<p>An active pre-commit hook now stops a normal commit that adds or updates a staged <code>.env</code>. It leaves the file on disk. Custom hook paths and existing hooks need <a href="#hooks">manual integration</a>. Review the actual changes and any remaining steps.</p>
+<h2 id="reuse-your-profile">Reuse your profile</h2>
+<p>Repeat steps 3 and 4 in your second repo. Edit your profile once, then preview and apply the update in each clone. There is no background sync.</p>
+<ul>
+<li><a href="#settings-locations">See where your settings live</a></li>
+<li><a href="#give-your-agents-the-same-instructions">Give coding agents the same instructions</a></li>
+<li><a href="#preview-apply-and-verify">Check what apply changed</a></li>
+</ul>
+</article>
+<article id="profiles" aria-label="Profiles" data-group="Get started">
+<h1>Profiles</h1><div aria-label="Profiles table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Profile</th>
+<th scope="col">For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>solo</code></td>
+<td>One person. Fast, but hard to lose work</td>
+</tr>
+<tr>
+<td><code>team</code></td>
+<td>Several people. Changes go through review</td>
+</tr>
+<tr>
+<td><code>open-source</code></td>
+<td>Public repos that strangers can use and help with</td>
+</tr>
+<tr>
+<td><code>python</code>, <code>node</code>, <code>website</code></td>
+<td>Add one for what the repo is</td>
+</tr>
+<tr>
+<td><code>strict</code></td>
+<td>Add it when a mistake would be serious</td>
+</tr>
+<tr>
+<td><code>base</code>, <code>agents</code>, <code>ci</code>, <code>conventional</code></td>
+<td>The parts the others are made of</td>
+</tr>
+</tbody>
+</table></div>
+<p>One repo can also use more than one profile. For example, <code>repofiles use team python</code> combines the team rules with the Python settings in the current repo. Use <code>repofiles show</code> to inspect the result before applying it.</p>
+<h2 id="make-it-yours">Make it yours</h2>
+<p>Start with <code>repofiles init</code> in a new settings directory. It creates <code>~/.repofiles/profiles/mine/profile.toml</code> and an empty <code>agents/project.md</code> beside it. The initial profile imports no starter rules. It installs no hooks and makes no changes to your repo. The built-in merge conflict check still runs.</p>
+<p>If another tool already manages <code>~/.repofiles</code>, pick a separate directory before initialization. In a POSIX shell, set <code>export REPOFILES_HOME="$HOME/.repofiles-cli"</code>. Use the same setting in your editor, shells and Git processes. Keep your own settings private. Nothing here syncs or backs them up automatically.</p>
+<p>Follow the <a href="#set-up-your-first-repo">setup steps</a> to select your profile in each repo. <a href="#give-your-agents-the-same-instructions">Add your instructions</a> if you work with coding agents. Review and stage only what you intend to share. Run <code>repofiles doctor --repo .</code> from the Git root to check local files. Only the client can tell you which hooks it has approved or run.</p>
+<h3 id="when-you-need-arbiter">When you need Arbiter</h3>
+<p>You can use the base CLI without Arbiter. You can also use Arbiter without any coding agent. When you enable a gateway, the profile must select <code>[arbiter]</code> with <code>method = "webauthn"</code>. This setting also protects supported CLI operations in the same profile. The commented example in a new profile leaves it off.</p>
+<p><a href="#arbiter">Try one file, see the approval screens and read the limits</a>. A process with your account's permissions may still change settings or files directly. Keep privileged access separate from agents.</p>
+<h3 id="optional-starter-profiles">Optional starter profiles</h3>
+<p>For the previous starter, use <code>repofiles init --example</code> in a new directory. Existing profiles are left in place. Here is an optional example that imports starter rules and also uses your own page.</p>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">about = "The way I like my repos"
+extends = ["base", "agents"]
+
+[commits]
+subject_max = 60
+
+[checks.test]
+run = "make test"
+when = ["pre-push"]
+
+[agents]
+rules = ["project"]              # profiles/mine/agents/project.md
+keep_out = ["migrations/"]
+</code></pre></div>
+<p>You can keep that folder in a private repo and use <code>repofiles init --from &lt;its address&gt;</code> on your next computer.</p>
+<div class="snippet"><div class="codehead"><span>Files</span></div><pre tabindex="0"><code>~/.repofiles/                    your rules, in a Git repo of their own
+├── repos.json                   which repo uses which profile
+└── profiles/
+    └── mine/                    one folder for each profile
+        ├── profile.toml         the settings
+        ├── agents/
+        │   └── project.md       your rules for AI agents
+        └── files/
+            └── ci.yml           starter files, such as a workflow
+</code></pre></div>
+<p>Only <code>profile.toml</code> has to be there. <code>repos.json</code> appears when you first run <code>repofiles use</code>, and <code>agents/</code> and <code>files/</code> are for when you want them.</p>
+<p><a href="#settings">Every setting</a></p>
+<h2 id="settings-locations">Settings locations</h2>
+<div aria-label="Settings locations table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Where</th>
+<th scope="col">What goes there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>~/.repofiles/profiles/mine/profile.toml</code></td>
+<td>Your editable settings. <code>mine</code> is the name of the profile created by <code>repofiles init</code>.</td>
+</tr>
+<tr>
+<td><code>~/.repofiles/repos.json</code></td>
+<td>The list of repos and the profiles you selected with <code>repofiles use</code>. Repofiles maintains it for you.</td>
+</tr>
+<tr>
+<td><code>AGENTS.md</code> in a project’s repo</td>
+<td>Your instructions for coding agents. <a href="#give-your-agents-the-same-instructions">Try it with Codex</a>.</td>
+</tr>
+<tr>
+<td><code>.github/repofiles.json</code> in a project’s repo</td>
+<td>An optional snapshot for CI. Run <code>repofiles pack</code> and inspect it before committing.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="share-profiles">Share profiles</h2>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">repofiles get https://github.com/someone/repofiles
+repofiles use someone/web
+</code></pre></div>
+<p>A borrowed profile can't run anything until you say <code>repofiles trust someone/web</code>. If it changes, you're asked again.</p>
+</article>
+<article id="applying" aria-label="Apply and verify" data-group="Get started">
+<h1>Apply and verify</h1><h2 id="what-changes-when">What changes when?</h2>
+<div aria-label="What changes when? table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Command</th>
+<th scope="col">What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>repofiles check --profile solo</code></td>
+<td>Compares the repo with a starter, without selecting it.</td>
+</tr>
+<tr>
+<td><code>repofiles use mine</code></td>
+<td>Records an assignment for the clone in your settings.</td>
+</tr>
+<tr>
+<td><code>repofiles diff</code></td>
+<td>Lists the changes the selected profile would make.</td>
+</tr>
+<tr>
+<td><code>repofiles apply</code></td>
+<td>Writes the reviewed setup. Look for exceptions or manual work.</td>
+</tr>
+<tr>
+<td><code>repofiles doctor --repo .</code></td>
+<td>Inspects local setup and reports hook conflicts. A client still has to load the hook.</td>
+</tr>
+<tr>
+<td><code>repofiles check</code></td>
+<td>Checks the current repo against the profile. Commands and check records need explicit options.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="preview-apply-and-verify">Preview, apply and verify</h2>
+<p><code>repofiles use</code> saves the selection in your settings. <code>repofiles diff</code> previews repo changes. <code>repofiles apply</code> writes the applicable plan. It does not commit your work. Inspect all changes, including files Git has never tracked.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">git status --short
+git diff
+git diff --cached
+</code></pre></div>
+<p>Review new files separately. Backups of replaced managed content live under <code>repofiles/before/</code> in the Git common directory. They do not cover every change you could make to the repo. Keep your own recovery copy. If a step fails, inspect the resulting state before repeating the operation.</p>
+<p>When a profile enables Arbiter, review the listener request too. A verified response can still be followed by a refusal if the plan changed. Check the terminal, the actual files and the active hook path.</p>
+<h2 id="if-the-plan-stops">If the plan stops</h2>
+<p><a href="#trouble">Inspect manual steps and network failures</a> before retrying. For client hooks, <a href="#clients">review your client settings</a> as well.</p>
+</article>
+<article id="git-hooks" aria-label="Git hooks" data-group="Get started">
+<h1 id="hooks">Git hooks</h1><p>When a profile says <code>git.hooks = true</code>, as <code>base</code> does, <code>apply</code> puts three Git hooks in the current clone.</p>
+<div aria-label="Git hooks table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Hook</th>
+<th scope="col">When Git runs it</th>
+<th scope="col">What it checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Hook"><code>pre-commit</code></td>
+<td data-label="When Git runs it">Before a commit is made</td>
+<td data-label="What it checks">The files about to go in: forbidden files, size, passwords and keys, a merge left half done, and the email you commit with. Then your own commands marked <code>pre-commit</code></td>
+</tr>
+<tr>
+<td data-label="Hook"><code>commit-msg</code></td>
+<td data-label="When Git runs it">When the message is written</td>
+<td data-label="What it checks">The message, against your <code>commits</code> settings</td>
+</tr>
+<tr>
+<td data-label="Hook"><code>pre-push</code></td>
+<td data-label="When Git runs it">Before a push leaves your computer</td>
+<td data-label="What it checks">Protected branches: no deleting, no rewriting, and no direct push if you say so. Branch and tag names. Every new commit. Then your own commands marked <code>pre-push</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>They live in <code>.git/hooks</code>, which Git never pushes. So each clone, on each computer, needs its own <code>repofiles apply</code>.</p>
+<h2 id="existing-hooks">Existing hooks</h2>
+<ul>
+<li>Repofiles leaves your own hooks and an existing <code>core.hooksPath</code> alone. With an ordinary profile, <code>apply</code> prints an integration command. With Arbiter enabled, a custom hook stops the plan for manual review.</li>
+<li>The standard hook warns and allows a commit if repofiles is missing. A generated guarded Git hook requires the selected installation and an assigned Arbiter profile. A custom hooks folder requires separate integration.</li>
+<li>If the clone has no assignment, the standard hook warns that no checks ran and allows the operation. If the assigned profile is missing or invalid, the operation stops. Confirm your assignment and the Git hooks with <code>repofiles doctor --repo .</code>.</li>
+</ul>
+<h2 id="on-another-machine">On another machine</h2>
+<p>Run the same setup in the new clone. For changes made through GitHub, use <a href="#pulls">a separate rules check on pull requests</a>.</p>
+</article>
+<article id="instructions" aria-label="Agent instructions" data-group="Coding agents">
+<h1 id="give-your-agents-the-same-instructions">Agent instructions</h1><p><strong>Write your instructions once. Take them to every repo.</strong> Tell your agents which tests to run, what to leave alone and when to stop and ask you.</p>
+<p>Try it with <a href="https://developers.openai.com/codex/guides/agents-md/" rel="noreferrer">Codex</a>. You can <a href="https://developers.openai.com/codex/auth/" rel="noreferrer">sign in with ChatGPT</a> to work on your local repo. Codex reads <code>AGENTS.md</code> directly. You can use these instructions with the gateway switched off.</p>
+<p>Put your instructions in <code>~/.repofiles/profiles/mine/agents/project.md</code>. Repofiles creates this blank page when you run <code>repofiles init</code>. Use your own words. For a Python project, you could start here.</p>
+<div class="snippet"><div class="codehead"><span>Markdown</span></div><pre tabindex="0"><code class="language-markdown">## How we work
+
+- Run `python -m pytest -q` before proposing a change.
+- Ask me before adding a dependency.
+- Tell me which tests passed, which failed and which you couldn’t run.
+</code></pre></div>
+<p>In <code>~/.repofiles/profiles/mine/profile.toml</code>, edit the <strong>existing</strong> <code>[agents]</code> table. Keep your other settings.</p>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[agents]
+write = true
+rules = ["project"]
+keep_out = ["migrations/"]
+</code></pre></div>
+<p>In each repo using <code>mine</code>, run <code>repofiles diff</code>. If the plan is right, run <code>repofiles apply</code>. Open <code>AGENTS.md</code> at the repo root. You’ll see your instructions and <strong>Ask before changing</strong> with <code>migrations/</code> underneath.</p>
+<p>Repofiles maintains its own section and preserves the text you wrote outside it. To change the instructions across your repos, edit the source page in your profile. Preview and apply the update in each repo, then run <code>repofiles check</code>.</p>
+<p><strong>Already have an <code>MCP.md</code> guide?</strong> Add <code>read_first = ["MCP.md"]</code> under <code>[agents]</code> in the profile. Repofiles links that page under <strong>Read first</strong> and reports a missing page when you run <code>repofiles check</code>. You supply the file. Use it to explain which tools your agents may call and when they should ask you first. A link points the agent to the guide. Put any rule you want in the initial instructions directly in your profile’s <code>project.md</code>. Keep secrets out of pages you share.</p>
+<p><strong>Check what reached Codex.</strong> Start a fresh session in the project root. Ask, “Which instructions did you load, what test command should you run, and which paths need my permission?” Compare the answer with the file and watch the actual behavior. An <code>AGENTS.override.md</code> file takes precedence over <code>AGENTS.md</code> in the same directory. <a href="#agents-check-which-instructions-codex-loads">See how to check the instructions locally</a>.</p>
+<p>Markdown gives the agent instructions. A <a href="#the-repofiles-gateway">gateway</a> can refuse a tool call when the client sends it through and respects the result.</p>
+<h2 id="rules-for-coding-agents">Rules for coding agents</h2>
+<p>The blank profile leaves instruction writing off. The <code>agents</code>, <code>solo</code>, <code>team</code> and <code>open-source</code> starters already include shared instructions. <a href="#give-your-agents-the-same-instructions">Write your own</a> and use <code>repofiles check</code> with your local profile to see whether the generated section is up to date.</p>
+<div aria-label="Rules for coding agents table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Client</th>
+<th scope="col">Where it looks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://developers.openai.com/codex/guides/agents-md/" rel="noreferrer">Codex</a></td>
+<td>Reads <code>AGENTS.md</code>. More specific instructions can apply in a subfolder.</td>
+</tr>
+<tr>
+<td><a href="https://code.claude.com/docs/en/memory" rel="noreferrer">Claude Code</a></td>
+<td>To add an explicit <code>@AGENTS.md</code> import to <code>CLAUDE.md</code>, set <code>claude = true</code> in <code>[agents]</code>. That import is optional. Other text stays in place.</td>
+</tr>
+<tr>
+<td><a href="https://docs.github.com/en/copilot/concepts/prompting/response-customization" rel="noreferrer">GitHub Copilot</a></td>
+<td>Some features read <code>AGENTS.md</code>. Support varies across clients and features. Check which instruction files your setup uses.</td>
+</tr>
+<tr>
+<td><a href="https://geminicli.com/docs/cli/gemini-md/" rel="noreferrer">Gemini CLI</a></td>
+<td>Looks for <code>GEMINI.md</code> by default. You can include <code>AGENTS.md</code> in the client’s <code>context.fileName</code> setting.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Repofiles doesn’t automatically create <code>GEMINI.md</code>, <code>MCP.md</code> or <code>.github/copilot-instructions.md</code>. You can maintain your own pages and link them with <code>agents.read_first</code>. <a href="https://modelcontextprotocol.io/specification/latest/architecture" rel="noreferrer">MCP</a> connects clients to tools, resources and prompts. Connecting an MCP server doesn’t automatically load a Markdown file, install a gateway or grant permission.</p>
+<p>Upgrading leaves existing instruction files and imports in place. Each gateway has its own switch.</p>
+</article>
+<article id="gateways" aria-label="The gateway" data-group="Coding agents">
+<h1>The gateway</h1><h2 id="install-with-arbiter">Install with Arbiter</h2>
+<p><strong>Planning to use a gateway?</strong> Start with a dedicated virtual environment on Linux or macOS. You can install the CLI and Arbiter together there. Use this in place of the base install above.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">python -m pip install "repofiles[arbiter]==0.5.0"
+python3 -I -c "import repofiles, fido2; print(repofiles.__version__)"
+</code></pre></div>
+<p>Run the second command in the environment your client uses. It must print <code>0.5.0</code>. The generated hooks call <code>python3</code>. A standalone tool installed by uv or pipx can work in your terminal while the client’s Python cannot see those packages. Start the client from the activated environment and check again before trusting the hook.</p>
+<p><a href="#arbiter-try-one-file-without-any-agent">Try one file in a disposable repo</a>. <a href="#arbiter-upgrade-an-existing-gateway">Read the upgrade steps</a> before starting a client with an older gateway installed.</p>
+<h2 id="the-repofiles-gateway">The repofiles gateway</h2>
+<p><strong>Every gateway is off by default. Every gateway you enable requires Arbiter.</strong> The same rule applies to Codex, Claude Code, Gemini CLI and GitHub Copilot. Start with a trusted local test repo and <a href="#arbiter-try-one-file-without-any-agent">enroll a passkey</a>. Keep agents out of the setup process.</p>
+<p>To add just the <a href="#agents-codex-cli">Codex CLI gateway</a> to the example above, keep your existing <code>[agents]</code> table and merge in these settings. Use one table per name. In the profile, <code>codex</code> is the client name even when you sign in with ChatGPT.</p>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[arbiter]
+method = "webauthn"
+
+[agents]
+write = true
+rules = ["project"]
+keep_out = ["migrations/", "LICENSE"]
+
+[agents.hooks.codex]
+write = true
+</code></pre></div>
+<p class="notice"><strong>Already installed the Git hooks from step 3?</strong> Use the same Python installation with the <code>arbiter</code> extra. Look for three Git hook upgrades in <code>repofiles diff</code>. With your approval, repofiles backs up the unmodified standard hooks and replaces them with hooks that require Arbiter. Your commits and pushes will also need approval. <a href="#arbiter-upgrade-standard-git-hooks">Check the upgrade rules</a>.</p>
+<p>When Codex sends a patch through this gateway, repofiles refuses changes to <code>migrations/</code> or <code>LICENSE</code> without prompting. An eligible patch to the README goes to you for review. You can decline or approve that exact request with your passkey. A second attempt needs a new decision. The client still applies its own permissions.</p>
+<p>The gateway also refuses shell calls. With it enabled, run the test command from your own trusted terminal or a separate test workflow.</p>
+<div aria-label="The repofiles gateway table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Client</th>
+<th scope="col">Profile table</th>
+<th scope="col">Where to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Client">Codex</td>
+<td data-label="Profile table"><code>[agents.hooks.codex]</code></td>
+<td data-label="Where to check">Check <code>.codex/hooks.json</code> and the script in <code>.codex/hooks/</code>. Review the actual command in <code>/hooks</code> after trusting the project.</td>
+</tr>
+<tr>
+<td data-label="Client">Claude Code</td>
+<td data-label="Profile table"><code>[agents.hooks.claude]</code></td>
+<td data-label="Where to check">Open the Git root. Review <code>.claude/settings.json</code> and the script in <code>.claude/hooks/</code>. A child session may miss the hook.</td>
+</tr>
+<tr>
+<td data-label="Client">Gemini CLI</td>
+<td data-label="Profile table"><code>[agents.hooks.gemini]</code></td>
+<td data-label="Where to check">Start at the root. Review <code>.gemini/settings.json</code> and the script in <code>.gemini/hooks/</code>.</td>
+</tr>
+<tr>
+<td data-label="Client">GitHub Copilot</td>
+<td data-label="Profile table"><code>[agents.hooks.copilot]</code></td>
+<td data-label="Where to check">Review both files in <code>.github/hooks/</code>. A separate cloud workspace cannot use your laptop’s local listener by default.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Run <code>repofiles diff</code> and inspect the plan. For each operation that needs approval, start <code>repofiles arbiter listen</code> in a separate trusted terminal. Run <code>repofiles apply</code>, review the files, stage only what you intend to keep, then run <code>repofiles check</code> and <code>repofiles doctor --repo .</code>. Confirm a refusal and a fresh approval in the client itself before using it on real work.</p>
+<p>If you omit <code>write</code> or set it to <code>false</code>, repofiles leaves any existing gateway in place and reports it. The hook may still run. The check fails until you resolve the leftover files. See the <a href="#clients">three CLI formats</a> and <a href="#copilot">Copilot setup</a> for migration, trust and failure behavior.</p>
+<p><code>repofiles lock</code> protects the selected settings directory against accidental changes. The owner can undo a normal lock. <code>lock --hard</code> needs administrative privileges, which some machines grant without a password. Git metadata is excluded. A lock does not prevent another process with sufficient privileges from changing permissions. <code>repofiles doctor</code> reads the directory status without writing a probe file.</p>
+</article>
+<article id="arbiter" aria-label="Arbiter" data-group="Coding agents">
+<h1>Arbiter</h1><p>The base CLI works with Git and Python alone. Use Arbiter with any profile where you need verified approval, even without a coding agent. In 0.5.0, every enabled repofiles gateway requires Arbiter. No client or gateway is enabled by default.</p>
+<p><strong>Arbiter asks the owner to approve one operation.</strong> A gateway receives a description of a tool call. It cannot tell who is at the keyboard. A typed answer, a model verdict, a flag and an MCP response carry no authority here. With Arbiter enabled, an eligible action needs a fresh WebAuthn response from an enrolled credential with user verification. The ordinary profile restrictions still apply.</p>
+<h2 id="arbiter-what-you-see">What you see</h2>
+<p>The test asks to create one file. Read the location, branch, current revision, profile, file mode and contents. Scroll through the exact request and expand the scope. Decline anything unexpected or too large to review.</p>
+<p><a href="images/arbiter/request.png"><img alt="One request to create APPROVED.txt. No has keyboard focus." height="1101" loading="lazy" src="images/arbiter/request.png" width="1080"/></a></p>
+<div aria-label="What you see table" class="tablebox" role="region" tabindex="0"><table class="gallery">
+<thead>
+<tr>
+<th scope="col">Declined</th>
+<th scope="col">Verified</th>
+<th scope="col">Expired</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="images/arbiter/declined.png"><img alt="No approval was sent" height="1185" loading="lazy" src="images/arbiter/declined.png" width="390"/></a></td>
+<td><a href="images/arbiter/verified.png"><img alt="The response was verified. Check the terminal." height="1206" loading="lazy" src="images/arbiter/verified.png" width="390"/></a></td>
+<td><a href="images/arbiter/expired.png"><img alt="The two-minute window closed without approval" height="1206" loading="lazy" src="images/arbiter/expired.png" width="390"/></a></td>
+</tr>
+<tr>
+<td>No leaves the action unapproved.</td>
+<td>Yes starts the passkey check. Read the command result too.</td>
+<td>Silence leaves the action unapproved. Start a new request.</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are desktop and narrow browser views from isolated Chromium tests with a virtual authenticator. The browser or operating system displays its own passkey prompt. The test used a fresh request after No and a separate run for expiry. A screenshot of a verified response alone cannot establish that the requested change happened.</p>
+<h2 id="arbiter-try-one-file-without-any-agent">Try one file without any agent</h2>
+<p>Use a trusted Linux or macOS account with Git, Python 3.11 or later, and a local browser with WebAuthn support. The approval feature requires POSIX permissions and Unix sockets. Keep the browser, terminal, package installation, settings and enrolled public record under your control. Do this on a trusted machine, outside a session controlled by an agent.</p>
+<p>Start at the root of a trusted source checkout containing this feature. Choose a fresh parent directory outside Git with a short path. The commands below create a unique test area, install the optional dependency into a new environment and print the area for your second terminal. Installation may download build tools and dependencies.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">umask 077
+trial="$(mktemp -d)" &amp;&amp; trial="$(cd "$trial" &amp;&amp; pwd -P)"
+python3 -m venv "$trial/venv"
+. "$trial/venv/bin/activate"
+python3 -m pip install '.[arbiter]'
+export REPOFILES_HOME="$trial/settings"
+export REPOFILES_ARBITER_HOME="$trial/owner"
+printf '%s\n' "$trial"
+repofiles init
+repofiles arbiter enroll
+</code></pre></div>
+<p>Open the short-lived localhost links from this terminal on the same machine. Choose a security key that supports user verification if you want a physical authenticator. First register, then prove you can use the new credential. This creates a real test passkey in the authenticator. Do not share the links or enter a PIN in a terminal or chat. The browser or authenticator handles verification. Avoid real project data in a trial.</p>
+<p>In the same terminal, create a disposable repository and give it one rule. The profile is TOML. The file template and profile are new, private test files. Stop if any step fails.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">repofiles arbiter status
+git init -q -b main "$trial/sandbox"
+cd "$trial/sandbox"
+mkdir -p "$REPOFILES_HOME/profiles/confirmation/files"
+printf '%s\n' 'I approved this one repofiles test file.' &gt; "$REPOFILES_HOME/profiles/confirmation/files/approved.txt"
+printf '%s\n' '[arbiter]' 'method = "webauthn"' '' '[files.copy]' '"APPROVED.txt" = "approved.txt"' &gt; "$REPOFILES_HOME/profiles/confirmation/profile.toml"
+repofiles use confirmation
+repofiles diff
+repofiles arbiter listen
+</code></pre></div>
+<p>Once the listener is ready, open a second trusted terminal on this machine. Run the next line by itself, then paste the absolute trial directory printed earlier and press Enter. Both terminals must point at the same installation and the same separate settings.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">read -r trial
+</code></pre></div>
+<p>Run the following in terminal two after entering the directory.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">. "$trial/venv/bin/activate"
+export REPOFILES_HOME="$trial/settings"
+export REPOFILES_ARBITER_HOME="$trial/owner"
+cd "$trial/sandbox"
+repofiles apply
+</code></pre></div>
+<ol>
+<li>Open the new link from the first terminal and choose <strong>No</strong>. Both commands should refuse. In terminal two, run <code>git status --short</code>. The test file should be absent.</li>
+<li>Start <code>repofiles arbiter listen</code> again in terminal one. Run <code>repofiles apply</code> again in terminal two. Review the fresh request, choose <strong>Yes</strong> and verify with your authenticator.</li>
+<li>In terminal two, compare the result with the original input. The comparison should exit successfully. Only the intended file should be untracked. A further apply should print that there is nothing to change.</li>
+</ol>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">cmp "$REPOFILES_HOME/profiles/confirmation/files/approved.txt" APPROVED.txt
+git status --short
+repofiles apply
+</code></pre></div>
+<p>For a timeout test, leave the first request unanswered for two minutes in a fresh sandbox. Closing the page or cancelling verification sends no approval. The terminal may continue waiting until the deadline. No listener means immediate refusal. A verified browser response can still be rejected if the plan changed.</p>
+<h2 id="arbiter-choose-the-profiles-and-clients">Choose the profiles and clients</h2>
+<p>In your own <code>profile.toml</code> add the following table once. Alternatively, uncomment the inline <code>arbiter</code> setting at the top of a fresh profile. Check inherited settings with <code>repofiles show</code>. Omitting the setting in a child profile does not cancel a setting inherited from a parent.</p>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[arbiter]
+method = "webauthn"
+</code></pre></div>
+<p>That is the only supported method. The root name stays reserved. No client is selected by this table. Enable each gateway separately with its own <code>write = true</code>. Read <a href="#clients">the three CLI hook formats</a> and <a href="#copilot">the Copilot format</a> for file locations.</p>
+<div aria-label="Choose the profiles and clients table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Operation in a guarded profile</th>
+<th scope="col">Scope of the decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apply</code>, including <code>--force</code></td>
+<td>The file and Git configuration plan. Unresolved manual steps stop the guarded apply. A no-op needs no approval.</td>
+</tr>
+<tr>
+<td><code>pack</code></td>
+<td>The destination and proposed bytes. Inspect packs for private commands or values before sharing.</td>
+</tr>
+<tr>
+<td><code>github --apply</code>, including <code>--yes</code></td>
+<td>The repository and planned API changes. A ruleset update can replace a whole policy. Incomplete reads stop the plan. If a write times out, check the server and compare again before retrying.</td>
+</tr>
+<tr>
+<td><code>use</code></td>
+<td>Replacing an existing guarded assignment. Initial setup and edits to settings on disk require a trusted owner.</td>
+</tr>
+<tr>
+<td><code>check --run</code></td>
+<td>The selected profile's check commands. Packs and overrides cannot supply approved commands in this mode. Inspect the code the commands run.</td>
+</tr>
+<tr>
+<td>Installed Git hooks</td>
+<td>Pre-commit shows staged object IDs and paths. Pre-push shows destination and ref updates. Check the actual staged diff before approving. Message validation runs separately.</td>
+</tr>
+<tr>
+<td>Installed client hooks</td>
+<td>Recognized file calls, including supported reads, show the submitted input and targets. Protected paths, forbidden tools, shell requests and unsupported calls are refused.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="arbiter-upgrade-standard-git-hooks">Upgrade standard Git hooks</h2>
+<p>If you started with <code>git.hooks = true</code>, review the three Git hooks in each clone before adding Arbiter. Keep the same trusted Python installation with the <code>arbiter</code> extra. Check that its <code>python3 -I -c 'import repofiles, fido2'</code> succeeds. Choose the same installation for your hook commands and terminal.</p>
+<ol>
+<li>Review <code>repofiles diff</code>. An eligible standard hook must match the complete generated script for this installation, including the interpreter path. Its owner needs read, write and execute permission. Group or public write permission and special mode bits prevent the upgrade.</li>
+<li>A custom hook, a different installation or a custom <code>core.hooksPath</code> stops the guarded plan before approval. Keep the originals. Resolve the difference yourself in a trusted environment or try a fresh clone. <code>--force</code> never substitutes for review.</li>
+<li>Start <code>repofiles arbiter listen</code>. In another trusted terminal run <code>repofiles apply</code>. Declining leaves the original hooks in place. After approval, inspect the private backups named <code>hooks__pre-commit</code>, <code>hooks__commit-msg</code> and <code>hooks__pre-push</code> under <code>repofiles/before/</code> in the Git common directory. Check <code>repofiles doctor --repo .</code> and test a refusal.</li>
+<li>With the guarded hooks, commits and pushes now need fresh approval. Turning off Arbiter in the profile cannot downgrade these hooks. A protected hook refuses to run with an unguarded profile.</li>
+</ol>
+<h2 id="arbiter-upgrade-an-existing-gateway">Upgrade an existing gateway</h2>
+<ol>
+<li><strong>Pause the client.</strong> Updating the package leaves older scripts in place. Some earlier gateways could let a call through without asking. Keep your original profile and a separate copy of the scripts and settings. Never assume an old hook has stopped running.</li>
+<li>From the Git root, inspect <code>repofiles show</code>, <code>repofiles check</code> and <code>repofiles doctor --repo .</code>. Repeat in each clone. Old profiles with an enabled gateway but no Arbiter fail the gateway check. Inspect the effective settings after inheritance. The hook switches and the Markdown settings are independent.</li>
+<li>If you want to keep the gateway, install the optional extra for your trusted <code>python3</code> and <a href="#arbiter-try-one-file-without-any-agent">enroll</a>. Add <code>[arbiter]</code> with <code>method = "webauthn"</code> once in your profile. Keep the individual <code>write = true</code> switches. Inspect borrowed rules again before trusting them.</li>
+<li>Review <code>repofiles diff</code>. Resolve manual steps and remove gateway destinations from <code>files.copy</code> in the profile. A clone with no record of an earlier script may require you to preserve it separately and resolve the conflict by hand. Never rely on <code>--force</code> to avoid review.</li>
+<li>Start <code>repofiles arbiter listen</code> in a trusted terminal. In another terminal, run <code>repofiles apply</code> and compare the prompt with your plan. Declining or letting the request expire must leave the originals intact. After verified approval, inspect the files, modes and backups under <code>repofiles/before/</code> in the Git common directory. Multi-file writes can stop partway on an error.</li>
+<li>Review and stage the intended files. Check the repo again. Refresh the pack if you use one, with a separate approval. Recheck project and hook trust. Test the actual client before resuming work.</li>
+</ol>
+<p>If you do not want a gateway, set its switch to <code>false</code>. Inspect the script and registration and remove only the parts you intend to retire. Keep unrelated settings. Repofiles never deletes them. Confirm that <code>check</code> and <code>doctor --repo .</code> no longer report a leftover gateway. The base CLI can run without Arbiter when no gateway is enabled and the profile does not select it.</p>
+<h2 id="arbiter-test-every-client-you-enable">Test every client you enable</h2>
+<p>The four adapters use the same decision rule with different event formats. In the field, clients can discover hooks in different places or treat failures differently.</p>
+<ol>
+<li>Put a trusted <code>python3</code> with the extra installed first on the client's PATH. The generated scripts run <code>python3 -I</code>. Verify that <code>python3 -I -c 'import repofiles, fido2'</code> succeeds there. Keep the same settings and approval directory in both processes.</li>
+<li>Start at the Git root. Run <code>repofiles diff</code>, inspect the plan, apply it with the listener and inspect the files. Stage only the intended files. Run <code>repofiles doctor --repo .</code> and <code>repofiles check</code>. Review the hook in the client before trusting it.</li>
+<li>In an isolated repository try a protected file, an allowed file with no listener, an explicit No, a timeout and a fresh verified Yes. Check both the client's decision and the actual file after each case. Repeat from any subfolder you intend to use. Never assume the client found a hook simply because its script can find the repository.</li>
+<li>If a client misses a hook or allows a refused call, keep it away from sensitive work until that specific version and configuration pass. Do not silently remove the hook. When switching a gateway off, review the remaining script and registration by hand.</li>
+</ol>
+<p>The guarded scripts pin the profile fingerprint. Recheck and regenerate them after a profile change. Standard Git hooks in <code>.git/hooks</code> are local to a clone. A custom <code>core.hooksPath</code> or an existing hook needs manual integration. Preserve current checks and use <code>--require-arbiter</code> with a trusted installation for guarded hooks. Verify the actual active hooks before relying on them. The local listener is unavailable to ordinary cloud jobs.</p>
+<h2 id="arbiter-what-you-still-have-to-protect">What you still have to protect</h2>
+<ul>
+<li><strong>First enrollment.</strong> Only enroll on a trusted machine. The local record under <code>REPOFILES_ARBITER_HOME</code> (default <code>~/.config/repofiles-arbiter</code>) contains public credential data, a random account identifier and a port. Keep the directory private, outside Git and outside the profile directory. Never commit it. Record the public fingerprint independently. A second credential requires <code>repofiles arbiter add-key</code> and approval from an existing key. Arrange a backup before losing the first one. There is no unattended recovery override.</li>
+<li><strong>Each approval.</strong> A one-use challenge binds a random nonce, expiry, enrollment, operation, repository context, rules and details. Both the listener and the requesting command verify the response. The requesting command checks the plan again. A stale, changed, invalid or absent response grants nothing. Large messages are rejected. A verified credential does not certify which hardware was used, who read the page, or what they understood.</li>
+<li><strong>Your machine.</strong> A process with the same permissions may be able to replace the program, enrollment, profiles or hooks, simulate a browser, or write files directly. The local listener alone cannot protect against a hostile operator with those privileges. For independent enforcement, keep sensitive rights and the final write or publication step under separate control.</li>
+<li><strong>The actual effect.</strong> Git and client hooks only see requests delivered to them. They cannot guarantee what a client later executes. Changes across multiple files or remote settings can fail partway. Review the result. Protect remotes with server-side rules and keep release approval separate.</li>
+</ul>
+<p>See the <a href="https://www.w3.org/TR/webauthn-3/" rel="noreferrer">WebAuthn specification</a>, <a href="https://developers.yubico.com/python-fido2/API_Documentation/autoapi/fido2/server/index.html" rel="noreferrer">Yubico verification API</a> and <a href="https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation#security-considerations" rel="noreferrer">MCP elicitation security considerations</a>.</p>
+</article>
+<article id="clients" aria-label="CLI clients" data-group="Coding agents">
+<h1>CLI clients</h1><p>A gateway is a command hook that a client can call before using a tool. All gateways start off. In 0.5.0 each one requires <a href="#arbiter">Arbiter</a>, a trusted local installation and a fresh human decision for every eligible request. You can use the CLI without a gateway. <a href="#copilot">GitHub Copilot</a> uses the same decision rule with a different event format.</p>
+<p class="notice"><strong>Upgrading?</strong> If an older hook is installed, pause the client first. Read <a href="#arbiter-upgrade-an-existing-gateway">the upgrade steps</a>. Older versions could let ordinary edits through without asking. An upgrade of the Python package leaves existing hook files in place.</p>
+<h2 id="agents-check-which-instructions-codex-loads">Check which instructions Codex loads</h2>
+<p><a href="https://developers.openai.com/codex/guides/agents-md/" rel="noreferrer">Codex reads project instructions</a> from the project root down to the folder where you start. An <code>AGENTS.override.md</code> file takes precedence over <code>AGENTS.md</code> in its own directory. Instructions closer to your working folder can take precedence over earlier ones.</p>
+<p>In Codex CLI 0.179.0, run <code>codex debug prompt-input</code> locally from the folder where you plan to work. Its output can contain private instructions and environment details. Inspect it on your machine. Never paste the raw output into an issue.</p>
+<p>In an offline test with the <a href="#give-your-agents-the-same-instructions">README example</a>, the command showed all three instructions and the protected path in both the Git root and a child directory. It showed the <code>MCP.md</code> link. The page contents were absent. Adding a root <code>AGENTS.override.md</code> replaced the root instructions in the prompt. Checking the prompt tells you what Codex received. Check the actual edits and test results too.</p>
+<h2 id="agents-switch-one-on">Switch one on</h2>
+<p>First <a href="#arbiter-try-one-file-without-any-agent">enroll using a trusted terminal</a> on Linux or macOS. Choose one or more client tables. Write the shared <code>[arbiter]</code> and <code>[agents]</code> tables only once per profile.</p>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[arbiter]
+method = "webauthn"
+
+[agents]
+keep_out = [".github/workflows/", "LICENSE", "*.lock"]
+
+[agents.hooks.codex]
+write = true
+</code></pre></div>
+<p>Codex reads <a href="https://developers.openai.com/codex/guides/agents-md/" rel="noreferrer"><code>AGENTS.md</code></a> directly, including when you <a href="https://developers.openai.com/codex/auth/" rel="noreferrer">sign in with ChatGPT</a>. The <code>codex</code> table above adds a tool hook. Use <code>claude</code> or <code>gemini</code> for the other two clients. A profile can enable several.</p>
+<ol>
+<li>Assign your trusted profile and run <code>repofiles diff</code> from the Git root. Inspect every change. Resolve manual steps first.</li>
+<li>Start <code>repofiles arbiter listen</code> in a trusted terminal, then run <code>repofiles apply</code> in a second terminal. Check the plan in your browser before verifying it.</li>
+<li>Review both files for each client, stage them and run <code>repofiles check</code>. A pack can check the files too. Run <code>repofiles doctor --repo .</code> on the machine where the client runs.</li>
+<li>In a disposable project, <a href="#arbiter-test-every-client-you-enable">test every client</a>. A file match cannot tell you whether a client called the hook or honored a refusal.</li>
+</ol>
+<div aria-label="Switch one on table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Program</th>
+<th scope="col">Table</th>
+<th scope="col">The script</th>
+<th scope="col">The entry</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Program">Codex CLI</td>
+<td data-label="Table"><code>[agents.hooks.codex]</code></td>
+<td data-label="The script"><code>.codex/hooks/repofiles_gateway.py</code></td>
+<td data-label="The entry">Under <code>hooks.PreToolUse</code> in <code>.codex/hooks.json</code></td>
+</tr>
+<tr>
+<td data-label="Program">Claude Code</td>
+<td data-label="Table"><code>[agents.hooks.claude]</code></td>
+<td data-label="The script"><code>.claude/hooks/repofiles_gateway.py</code></td>
+<td data-label="The entry">Under <code>hooks.PreToolUse</code> in <code>.claude/settings.json</code></td>
+</tr>
+<tr>
+<td data-label="Program">Gemini CLI</td>
+<td data-label="Table"><code>[agents.hooks.gemini]</code></td>
+<td data-label="The script"><code>.gemini/hooks/repofiles_gateway.py</code></td>
+<td data-label="The entry">Under <code>hooks.BeforeTool</code> in <code>.gemini/settings.json</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>All three clients use the same template with the program name and profile fingerprint filled in. They need a POSIX shell, Git and a trusted <code>python3</code> on PATH. Confirm that <code>python3 -I -c 'import repofiles, fido2'</code> succeeds using the client's own environment. The generated commands locate the Git root and quote it, including when the path has spaces. A missing root or interpreter returns exit code 2.</p>
+<h2 id="agents-what-the-hook-decides">What the hook decides</h2>
+<div aria-label="What the hook decides table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Request</th>
+<th scope="col">Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A protected path or exact tool name in <code>deny_tools</code></td>
+<td>Refuse without prompting. A passkey cannot override it.</td>
+</tr>
+<tr>
+<td>A shell command, unknown tool, ambiguous target, outside path, link or malformed input</td>
+<td>Refuse without prompting. Run tests separately in a trusted terminal or CI.</td>
+</tr>
+<tr>
+<td>A recognized file operation inside this repo</td>
+<td>Show the request, targets and repository context for a one-use decision. Recheck the plan and gateway files after verification.</td>
+</tr>
+<tr>
+<td>No listener, No, a timeout, a changed request or an invalid response</td>
+<td>Refuse. The next attempt needs its own decision.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A bare <code>keep_out</code> name or glob matches a file name anywhere. A path is relative to the root. A trailing slash covers a directory and its contents. Matching ignores case. The gateway also refuses Git internals, client control directories, <code>.github/hooks/</code>, <code>.github/repofiles.json</code> and <code>.mcp.json</code>.</p>
+<p>A refusal returns exit code 2 and a generic reason on standard error. An approved request returns 0 to let the client continue its own checks. The browser displays the exact request, which can contain sensitive input. <code>agents.after_edit</code> is available only for <a href="#copilot-what-the-controls-cover">Copilot</a>.</p>
+<h2 id="agents-your-json-file-stays-yours">Your JSON file stays yours</h2>
+<p><code>.claude/settings.json</code>, <code>.codex/hooks.json</code> and <code>.gemini/settings.json</code> may hold
+settings of your own. <code>apply</code> adds one entry. It preserves the order and layout of your other keys and hooks.</p>
+<ul>
+<li>It puts the entry into the file in place, at the end of the list it belongs
+to. It preserves indentation and line endings. In a single-line file, the entry goes onto that line. Find the original in <code>repofiles/before/</code> in the Git common directory.
+When nothing has to change, the file is not touched.</li>
+<li>It recognizes current and earlier generated commands that name <code>repofiles_gateway.py</code>. A recognized entry can be updated in place.</li>
+<li>A comment, duplicate key, malformed structure or custom command that merely mentions the script may require manual review. <code>diff</code> shows the issue. Resolve it before applying. An unresolved manual step stops the entire guarded plan.</li>
+<li>A modified script is left for the owner to inspect. For these three clients, <code>apply --force</code> can propose a replacement with a backup. It still requires verified approval. Inspect the old contents first.</li>
+</ul>
+<h2 id="agents-what-the-switches-do">What the switches do</h2>
+<p>The profile is TOML. <code>[agents]</code> controls rules and Markdown. A separate
+<code>[agents.hooks.&lt;program&gt;]</code> table controls each gateway. The generated JSON
+files register checks with clients. <code>.github/repofiles.json</code> is a snapshot
+for checking a repo. Workflow YAML selects how CI runs. None of those files
+grants a person or a program permission to bypass the host's controls.</p>
+<p>The only accepted method is <code>method = "webauthn"</code> under <code>[arbiter]</code>. No MCP response grants permission. Older profiles and packs remain readable so you can inspect them and diagnose missing approval settings.</p>
+<p><code>write</code> means the same for every agent program, GitHub Copilot's included.</p>
+<div aria-label="What the switches do table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">The profile says</th>
+<th scope="col">What it means</th>
+<th scope="col"><code>apply</code></th>
+<th scope="col"><code>check</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="The profile says"><code>write = true</code></td>
+<td data-label="What it means">Requires Arbiter</td>
+<td data-label="apply">Installs the script and registration after approval</td>
+<td data-label="check">Fails without Arbiter or if either file is missing, changed or untracked</td>
+</tr>
+<tr>
+<td data-label="The profile says"><code>write = false</code></td>
+<td data-label="What it means">The gateway must be gone</td>
+<td data-label="apply">Removes nothing. It says what is still there</td>
+<td data-label="check">Fails while the script or the entry is still in the repo. Passes once both are gone</td>
+</tr>
+<tr>
+<td data-label="The profile says">No <code>write</code> setting</td>
+<td data-label="What it means">No installation requested</td>
+<td data-label="apply">Leaves files in place and reports any remaining gateway</td>
+<td data-label="check">Fails if gateway parts remain. Otherwise no rule is run</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>apply</code> never deletes. To switch a gateway off, say <code>write = false</code>, take the
+script and the entry out yourself, and <code>check</code> tells you when it is done. Changing a profile alone never removes installed files. A program with direct write access may still alter the hook or its registration.</p>
+<h2 id="agents-codex-cli">Codex CLI</h2>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[arbiter]
+method = "webauthn"
+
+[agents]
+keep_out = ["LICENSE"]
+
+[agents.hooks.codex]
+write = true
+</code></pre></div>
+<p>Codex can send an <code>apply_patch</code> request containing several files. The gateway checks every recognized add, update, delete and move header. A single protected target refuses the entire patch. An unrecognized request, including a shell or MCP tool call, cannot be approved here.</p>
+<p><strong>Project trust and hook trust are separate.</strong> In an isolated Linux discovery test, Codex CLI 0.179.0 listed the generated hook only after the exact project was trusted. It still marked the hook untrusted. Inspect the command and script in <code>/hooks</code>. New or changed definitions need review. No agent turn was run in that test.</p>
+<p>That version skipped the whole file when it contained a top-level <code>model</code> or <code>$schema</code> key. Repofiles now reports that conflict and leaves the file for you to review. Use only <code>hooks</code> and an optional text <code>description</code> at the top level. This check covers known conflicts and cannot validate every option in every client version.</p>
+<p>The generated command requests <code>onFailure: "block"</code>. Check the <a href="https://learn.chatgpt.com/docs/changelog" rel="noreferrer">Codex changelog</a> and <a href="https://learn.chatgpt.com/docs/hooks" rel="noreferrer">hook guide</a>. Some hosted tools never reach a local hook.</p>
+<h2 id="agents-claude-code">Claude Code</h2>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[arbiter]
+method = "webauthn"
+
+[agents]
+keep_out = ["LICENSE"]
+
+[agents.hooks.claude]
+write = true
+</code></pre></div>
+<p>The gateway recognizes <code>Read</code>, <code>Write</code>, <code>Edit</code>, <code>MultiEdit</code> and <code>NotebookEdit</code>. Claude Code must load the settings for this workspace. Inspect the project before granting trust. Declining folder trust can leave the project hook unused.</p>
+<p>An earlier Linux trial with Claude Code 2.1.358 started in a child folder and wrote a protected file. A script that finds the root cannot help when the client never calls it. Open the root as the workspace and start a new session. <code>repofiles doctor --repo .</code> warns about child folders and mismatched <code>CLAUDE_PROJECT_DIR</code> values.</p>
+<p>The entry requests <code>onFailure: "block"</code>. <a href="https://code.claude.com/docs/en/hooks" rel="noreferrer">Anthropic documents it</a> for 2.1.295 and later. Verify support in your installed client. Other tools may also read Claude settings. An unrecognized request is refused.</p>
+<h2 id="agents-gemini-cli">Gemini CLI</h2>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[arbiter]
+method = "webauthn"
+
+[agents]
+keep_out = ["LICENSE"]
+
+[agents.hooks.gemini]
+write = true
+</code></pre></div>
+<p>The gateway recognizes <code>read_file</code>, <code>write_file</code> and <code>replace</code>. Open the root, check folder trust and inspect the <code>repofiles-gateway</code> entry. Verify a refusal after any change to the command or client. The timeout in the generated Gemini entry is in milliseconds. Inspect the <a href="https://geminicli.com/docs/hooks/reference/" rel="noreferrer">Gemini CLI hook reference</a> for how your version treats errors.</p>
+<h2 id="agents-what-the-hooks-do-not-cover">What the hooks do not cover</h2>
+<ul>
+<li>A client might skip a hook because of trust, configuration, launch folder, version, a timeout or the type of tool. A hook cannot control a request it never receives.</li>
+<li>Arbiter allows up to 120 seconds for verification. The local script has a 135-second watchdog on supported POSIX hosts. The client entry requests 150 seconds. A client can impose its own limits or ignore an error. Test the actual client.</li>
+<li>A remote worker cannot ordinarily reach the local listener. Keep privileged work on a trusted host and restrict credentials separately.</li>
+<li>A program with direct write rights can change files without a hook. A different hook could modify input later. Check the actual result and protect important branches at the host.</li>
+</ul>
+<p><strong>Historical scope.</strong> Earlier Linux trials of Claude Code 2.1.358, Codex CLI 0.179.0 and Gemini CLI 0.72.1 exercised the older filters. They do not establish end-to-end enforcement of these approval gateways.</p>
+<h2 id="agents-where-the-formats-come-from">Where the formats come from</h2>
+<ul>
+<li>Claude Code: <a href="https://code.claude.com/docs/en/hooks" rel="noreferrer">hooks reference</a>, <a href="https://code.claude.com/docs/en/hooks-guide" rel="noreferrer">hooks guide</a>, <a href="https://code.claude.com/docs/en/cloud-environments" rel="noreferrer">cloud environments</a></li>
+<li>Codex CLI: <a href="https://learn.chatgpt.com/docs/hooks" rel="noreferrer">hooks</a>, <a href="https://learn.chatgpt.com/docs/changelog" rel="noreferrer">changelog</a>, and the patch format in <a href="https://github.com/openai/codex/blob/main/codex-rs/apply-patch/src/parser.rs" rel="noreferrer">its source</a></li>
+<li>Gemini CLI: <a href="https://geminicli.com/docs/hooks/" rel="noreferrer">hooks</a>, <a href="https://geminicli.com/docs/hooks/reference/" rel="noreferrer">hooks reference</a>, <a href="https://geminicli.com/docs/cli/trusted-folders/" rel="noreferrer">trusted folders</a></li>
+<li>The two that also read Claude Code's file: <a href="https://docs.github.com/en/copilot/reference/hooks-reference" rel="noreferrer">GitHub's hooks reference</a> and <a href="https://docs.grok.com/build/agents-window/hooks" rel="noreferrer">Grok Build's hooks page</a></li>
+</ul>
+</article>
+<article id="copilot" aria-label="GitHub Copilot" data-group="Coding agents">
+<h1>GitHub Copilot</h1><p>A Copilot gateway is optional. Once enabled, it uses <a href="#arbiter">Arbiter</a> for every eligible request, just like the <a href="#clients">other three clients</a>. The pre-tool hook is required even if you only selected feedback after edits. A tool request cannot authorize itself.</p>
+<p class="notice"><strong>Local approval and cloud work are separate.</strong> A local Copilot CLI session can use a trusted Python installation and local listener. An ordinary remote session has no access to the listener on your laptop. Keep credentials and privileged operations out of that session. Never expose the approval socket or share a browser link to make cloud automation proceed.</p>
+<p>A <a href="https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment" rel="noreferrer">Copilot cloud agent workspace</a> can run automated checks on GitHub Actions. A pull request workflow can independently check a rules pack and run tests. Neither step grants permission for an agent action. Repofiles also works without either service.</p>
+<h2 id="copilot-try-it-in-a-test-repo">Try it in a test repo</h2>
+<p>Use the same <code>agents.keep_out</code> list for agent instructions and Copilot hooks.
+If you already have an <code>[agents]</code> table, keep it and add any missing paths.
+<code>agents.keep_out</code> holds for every agent program. <code>agents.after_edit</code> is not
+Copilot's own either, but so far only this hook reads it.
+Only the table <code>[agents.hooks.copilot]</code> is Copilot's own. It switches the
+hook on, and it can name Copilot tools to deny.</p>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[arbiter]
+method = "webauthn"
+
+[agents]
+keep_out = [".github/workflows/", ".github/hooks/", "LICENSE", "*.lock"]
+after_edit = ["python-syntax", "trailing-whitespace"]
+
+[agents.hooks.copilot]
+write = true
+deny_tools = ["bash"]
+</code></pre></div>
+<p>With <code>agents.write</code> enabled, the agent instructions ask before changes to these
+paths. With Copilot hooks enabled, matching edits are denied. The hook works
+even if <code>agents.write</code> is off. Inherited paths count too.</p>
+<p>Older <code>[copilot]</code> keys are still read. You must also enable Arbiter for a gateway.
+<code>generate_hooks</code> is <code>write</code>, <code>deny</code> is <code>deny_tools</code>, and
+<code>after_edit</code> is <code>agents.after_edit</code>. Say each thing once, in one spelling.</p>
+<p>If you tried the development version, move any <code>copilot.protected</code> entries
+into <code>agents.keep_out</code>, remove the old key and regenerate any saved packs.</p>
+<ol>
+<li><a href="#arbiter-try-one-file-without-any-agent">Enroll a passkey on a trusted local machine</a>. Use Python 3.11 or later with the Arbiter extra. Verify that <code>python3 -I -c 'import repofiles, fido2'</code> succeeds in the client environment.</li>
+<li>Assign your profile and inspect <code>repofiles diff</code>. Start <code>repofiles arbiter listen</code> in a separate trusted terminal. Review and approve the exact <code>repofiles apply</code> plan.</li>
+<li>Inspect <code>.github/hooks/repofiles.json</code> and <code>.github/hooks/repofiles.py</code>. The first registers a command hook. The second pins your profile fingerprint. The hook reads the assigned, trusted profile locally. It needs Git and a POSIX shell.</li>
+<li>Stage the reviewed files and run <code>repofiles check</code> and <code>repofiles doctor --repo .</code>. A pack lets another machine check the files without authority to approve requests.</li>
+<li>Inspect the settings before trusting the project in Copilot. In a disposable repo, <a href="#arbiter-test-every-client-you-enable">exercise the refusals and a verified Yes</a>. A client can skip hooks in an untrusted folder. Verify the actual files and logs.</li>
+</ol>
+<p>An earlier Linux trial used Copilot CLI 1.0.126 and an older filter. It refused a protected edit in a trusted folder and missed it in an untrusted one. That trial did not test these passkey hooks or the cloud agent.</p>
+<h2 id="copilot-what-the-controls-cover">What the controls cover</h2>
+<ul>
+<li><code>deny_tools</code> blocks exact, case-sensitive tool names in <code>preToolUse</code>. Shell calls and unknown tools are already refused. Run tests separately.</li>
+<li><code>agents.keep_out</code> covers direct edits made with <code>edit</code>, <code>create</code>, <code>write</code>,
+<code>str_replace_editor</code>, <code>write_file</code> and <code>replace_string_in_file</code>. A bare name
+or glob matches anywhere. A directory ending in <code>/</code> includes its contents.
+Directory globs such as <code>build*/</code> match whole path components. Matching
+ignores case on every platform, so <code>LICENSE</code> also covers <code>license</code>.
+Supported reads, including <code>view</code>, require approval too. Protected paths, links, ambiguous targets and paths outside the repository are refused.</li>
+<li>For <code>apply_patch</code>, the hook checks every add, update, delete and move path
+before the tool runs. A single protected target blocks the entire patch.
+It accepts a <code>*** Begin Patch</code> block as text or in a single <code>input</code>, <code>patch</code>,
+<code>patchText</code> or <code>patch_text</code> field, including JSON-encoded arguments.
+Unknown formats and patches with more than 64 path headers are denied. The entire incoming event must fit within 512 KiB.
+To block all patches, include <code>"apply_patch"</code> in <code>deny_tools</code>.</li>
+<li><code>agents.after_edit</code> uses <code>postToolUse</code> to report a Python syntax error in a UTF-8
+<code>.py</code> file or the first line with trailing spaces or tabs. It skips binary
+files and files over 1 MiB. For a patch it reports the first affected file
+with feedback, counting headers from 1, including move destinations.
+It never runs edited code or undoes an edit.</li>
+</ul>
+<p class="notice"><strong>Test delays in your actual client.</strong> A command hook can explicitly deny a tool call. <a href="https://docs.github.com/en/copilot/reference/hooks-reference" rel="noreferrer">GitHub documents</a> that a client-side command hook timeout can fall back to the normal permission flow. Repofiles gives the owner 120 seconds. Its POSIX watchdog aims to refuse after 135 seconds if the script stalls, before the requested 150-second client timeout. A missing, stalled or ignored hook cannot guarantee a refusal in the client. If a test gets through, keep that client away from sensitive work.</p>
+<h2 id="copilot-update-or-turn-off">Update or turn off</h2>
+<p>Pause the client first and <a href="#arbiter-upgrade-an-existing-gateway">review the upgrade steps</a>. Inspect <code>repofiles diff</code> and approve a new <code>repofiles apply</code> plan.
+If a file differs from the expected output and this clone has no record of
+writing its current contents, repofiles stops even with <code>--force</code>. Back up and
+review that file before moving it aside and regenerating the pair.</p>
+<p>To turn the hooks off, set <code>write = false</code> and remove the two generated
+files in a reviewed change. Repofiles never deletes them. With that explicit
+setting, <code>repofiles check</code> fails while either of the two files is still in the
+repo, and passes once both are gone. Leaving the table or <code>write</code> out leaves
+the files in place. The hook may still run. <code>apply</code> reports the files and
+<code>check</code> fails until you make a choice or remove the files yourself.</p>
+</article>
+<article id="github" aria-label="Repository settings" data-group="GitHub">
+<h1 id="github-settings">Repository settings</h1><p>Use the GitHub CLI (<code>gh</code>) to compare a repo with the settings you chose. Sign in with an account authorized for that repo. Start with a read-only comparison.</p>
+<h2 id="compare-first">Compare first</h2>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">repofiles github
+</code></pre></div>
+<h2 id="apply-a-reviewed-plan">Apply a reviewed plan</h2>
+<p>After reviewing the complete plan, you can request the changes.</p>
+<div class="snippet"><div class="codehead"><span>Terminal</span></div><pre tabindex="0"><code class="language-bash">repofiles github --apply
+</code></pre></div>
+<p>It covers merge settings, branch and tag rules, security, Actions, labels and topics. The <a href="https://cli.github.com" rel="noreferrer">GitHub CLI</a> handles authentication. It cannot make a repo public, rename it, archive it or delete the repository. Updating a named ruleset can replace existing protections. Compare the entire rule before applying it.</p>
+<h2 id="exit-codes-and-network-failures">Exit codes and network failures</h2>
+<p>A comparison returns 0 when the requested settings match, 1 when a complete plan has changes, and 2 when a required read fails or is incomplete. A failed read stops the whole plan, including <code>--apply --yes</code>. Repofiles checks the plan again before writing. Each GitHub CLI request has a 30-second limit.</p>
+<p>A sequence of GitHub writes can stop halfway through. A lost response can mean GitHub made the change. Repofiles stops at the first refusal or uncertain response, reports which requests were skipped and does not retry the write. Check the actual repository and run <code>repofiles github</code> again with the same target before considering another apply. Keep your previous settings for recovery.</p>
+<p>Rule availability depends on the repository's visibility and plan. The Git hooks still guard local operations when installed and active.</p>
+</article>
+<article id="pulls" aria-label="Pull requests" data-group="GitHub">
+<h1 id="on-a-build-server">Pull requests</h1><p>You can run your checks locally with GitHub Actions unavailable or turned off. You can also run the same packed rules check on another CI service. GitHub Actions is one way to get that second pass on a pull request. Decide separately whether a passing check is required to merge.</p>
+<p>A commit made on GitHub never touches the hooks on your laptop. To check a pull request, give the runner a reviewed copy of your rules.</p>
+<h2 id="run-the-rules-in-ci">Run the rules in CI</h2>
+<ol>
+<li>In a clone with a profile selected, run <code>repofiles pack</code>.</li>
+<li>Review <code>.github/repofiles.json</code> for private settings and commands before committing it. Pack it again when the profile changes.</li>
+<li>Save the example below as <code>.github/workflows/repofiles.yml</code>. If you already have a workflow, you can add the job there instead.</li>
+</ol>
+<div class="snippet"><div class="codehead"><span>YAML</span></div><pre tabindex="0"><code class="language-yaml">name: Repository rules
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  repofiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -I -m pip install --no-deps "repofiles==0.5.0"
+      - run: python -I -m repofiles check --pack .github/repofiles.json
+</code></pre></div>
+<p>This example uses the published 0.5.0 package. It needs no agent, passkey or listener. The pack lets CI check the files and rules. A forbidden tracked file can fail the check even if someone used the web editor.</p>
+<p>If you use the <a href="https://github.com/aabiro/repofiles/blob/v0.5.0/action.yml" rel="noreferrer">composite action</a>, pin the full reviewed commit for the release you use. Its default <code>run: "false"</code> skips custom commands. Only use <code>run: "true"</code> with trusted inputs. Profiles with Arbiter refuse to run commands from a pack. Run your project tests separately in the workflow. Keep pull request jobs isolated from secrets and release permissions. Review changes to the workflow, action and pack themselves.</p>
+<h2 id="which-rules-reach-an-agent">Which rules reach an agent?</h2>
+<div aria-label="Which rules reach an agent? table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Where</th>
+<th scope="col">What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>In your clone</td>
+<td>A coding agent that runs Git normally triggers the hooks you installed there.</td>
+</tr>
+<tr>
+<td>In a cloud workspace</td>
+<td>Commit <code>AGENTS.md</code> so agents that read it see your instructions. <code>agents.keep_out</code> asks them to check with you before editing a file. On its own it cannot block a write. Whether an agent honors a gateway depends on its runtime. The local Arbiter listener is unavailable in a separate cloud workspace.</td>
+</tr>
+<tr>
+<td>On a pull request</td>
+<td>The runner uses the committed pack. It skips local Git configuration and the generated <code>AGENTS.md</code> block comparison. A detached checkout also skips branch name checks.</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>github.actions.enabled</code> switches Actions for the whole repository. GitHub manages <a href="https://docs.github.com/en/copilot/how-tos/manage-your-account/manage-policies" rel="noreferrer">Copilot cloud agent access</a> separately. <a href="https://docs.github.com/en/copilot/reference/hooks-reference" rel="noreferrer">Copilot hooks</a> in <code>.github/hooks/</code> can deny tool calls during a session, and <code>repofiles apply</code> writes them when your profile <a href="#copilot">switches them on</a>. The Git hooks installed by <code>repofiles apply</code> live in <code>.git/hooks/</code> and stay in that clone.</p>
+</article>
+<article id="settings" aria-label="All settings" data-group="Reference">
+<h1>All settings</h1><p>A profile is a folder with a <code>profile.toml</code>. Check inherited settings too. Merge conflicts and leftover gateway files can still be reported when a setting is absent. This page is written from the code by <code>docs/make_settings.py</code>.</p>
+<p>Tables add up when profiles are put together, lists get longer, and for everything else the later profile wins.</p>
+<div class="filter enhanced"><label for="filter">Find a setting</label><input autocomplete="off" id="filter" placeholder="Try files.forbidden or hooks" type="search"/><div id="count" role="status"></div></div><h2 id="settings-profile">Profile</h2>
+<div aria-label="Profile table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>about</code></td>
+<td data-label="Kind">text</td>
+<td data-label="What it does">One line on what the profile is for</td>
+<td data-label="Used by">-</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>extends</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Profiles to build on. Later ones win</td>
+<td data-label="Used by">-</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>replace</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Lists to start afresh instead of adding to, such as <code>commits.types</code></td>
+<td data-label="Used by">-</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-git">Git</h2>
+<div aria-label="Git table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>git.default_branch</code></td>
+<td data-label="Kind">text</td>
+<td data-label="What it does">The main branch</td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>git.hooks</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Install the commit-msg, pre-commit and pre-push hooks</td>
+<td data-label="Used by">apply</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>git.config</code></td>
+<td data-label="Kind">table</td>
+<td data-label="What it does">Git settings for this repo only, such as <code>"pull.rebase" = "true"</code></td>
+<td data-label="Used by">check, apply</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-branches">Branches</h2>
+<div aria-label="Branches table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>branches.protected</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Branches the push rules guard. <code>*</code> works</td>
+<td data-label="Used by">hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>branches.direct_push</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Allow pushing straight to a protected branch</td>
+<td data-label="Used by">hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>branches.force_push</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Allow rewriting a protected branch</td>
+<td data-label="Used by">hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>branches.name</code></td>
+<td data-label="Kind">pattern</td>
+<td data-label="What it does">What a branch name must look like</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-commits">Commits</h2>
+<div aria-label="Commits table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>commits.style</code></td>
+<td data-label="Kind">text</td>
+<td data-label="What it does"><code>conventional</code> (feat: add login) or <code>free</code></td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.types</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Allowed types for the conventional style</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.scopes</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Allowed scopes. Empty allows any</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.subject_max</code></td>
+<td data-label="Kind">number</td>
+<td data-label="What it does">Longest first line, in characters</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.no_final_period</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">No full stop at the end of the first line</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.body_required</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Ask for an explanation under the first line</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.ticket</code></td>
+<td data-label="Kind">pattern</td>
+<td data-label="What it does">Something every message must mention, such as <code>[A-Z]+-\d+</code></td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.trailers</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Lines every message must end with, such as <code>Reviewed-by</code></td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.forbid</code></td>
+<td data-label="Kind">patterns</td>
+<td data-label="What it does">Patterns no message may contain</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.signed</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Every commit is signed</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.signoff</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Every message has a Signed-off-by line</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>commits.email</code></td>
+<td data-label="Kind">pattern</td>
+<td data-label="What it does">What the author's email must look like</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-files">Files</h2>
+<div aria-label="Files table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>files.required</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Files that must exist. <code>A|B</code> accepts either</td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>files.forbidden</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Files that must not be committed</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>files.ignored</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Files Git must ignore, such as <code>.env</code></td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>files.max_mb</code></td>
+<td data-label="Kind">number</td>
+<td data-label="What it does">Largest file, in megabytes</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>files.line_endings</code></td>
+<td data-label="Kind">text</td>
+<td data-label="What it does"><code>lf</code> or <code>any</code></td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>files.final_newline</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Text files end with a new line</td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>files.copy</code></td>
+<td data-label="Kind">table</td>
+<td data-label="What it does">Starter files to put in the repo: <code>"where" = "file in the profile's files folder"</code></td>
+<td data-label="Used by">apply</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-readme">Readme</h2>
+<div aria-label="Readme table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>readme.sections</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Headings the README must have</td>
+<td data-label="Used by">check</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-secrets">Secrets</h2>
+<div aria-label="Secrets table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>secrets.scan</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Look for passwords and keys</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>secrets.allow</code></td>
+<td data-label="Kind">patterns</td>
+<td data-label="What it does">Patterns for lines that are safe, such as test keys</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-checks">Checks</h2>
+<div aria-label="Checks table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>checks</code></td>
+<td data-label="Kind">table</td>
+<td data-label="What it does">Your own commands. See Checks below</td>
+<td data-label="Used by">check --run, hooks</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-agents">Agents</h2>
+<div aria-label="Agents table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>agents.rules</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Rule pages from the profile's <code>agents</code> folder</td>
+<td data-label="Used by">agents, apply</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>agents.write</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Keep a block of rules in AGENTS.md</td>
+<td data-label="Used by">apply</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>agents.claude</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Keep a CLAUDE.md that points to AGENTS.md</td>
+<td data-label="Used by">apply</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>agents.read_first</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Pages an agent reads before it starts</td>
+<td data-label="Used by">check, agents</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>agents.keep_out</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Paths to ask about in AGENTS.md, and to refuse in the hooks you switch on</td>
+<td data-label="Used by">agents, apply, check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>agents.after_edit</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">What an agent hears back after an edit: <code>python-syntax</code>, <code>trailing-whitespace</code>. So far only the Copilot hook does this</td>
+<td data-label="Used by">apply, check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>agents.hooks</code></td>
+<td data-label="Kind">table</td>
+<td data-label="What it does">Hooks an agent program asks before each tool call, one table for each program. See Agent hooks below</td>
+<td data-label="Used by">apply, check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>agents.max_words</code></td>
+<td data-label="Kind">number</td>
+<td data-label="What it does">Longest AGENTS.md, in words</td>
+<td data-label="Used by">check</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-ci">CI</h2>
+<div aria-label="CI table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>ci.workflows</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Workflow files that must exist, such as <code>ci.yml</code></td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>ci.pinned_actions</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Actions are pinned to a full commit, not a tag</td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>ci.permissions</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Every workflow says what it may do</td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>ci.timeouts</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Every job has a time limit</td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>ci.no_pull_request_target</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Never use <code>pull_request_target</code>, which hands secrets to strangers' code</td>
+<td data-label="Used by">check</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-deps">Deps</h2>
+<div aria-label="Deps table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>deps.lockfile</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">A lockfile is committed next to the package file</td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>deps.updates</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Dependabot or Renovate is set up</td>
+<td data-label="Used by">check</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-releases">Releases</h2>
+<div aria-label="Releases table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>releases.tag</code></td>
+<td data-label="Kind">pattern</td>
+<td data-label="What it does">What a release tag must look like</td>
+<td data-label="Used by">check, hooks</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>releases.changelog</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">CHANGELOG.md mentions the latest tag</td>
+<td data-label="Used by">check</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>releases.signed_tags</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Release tags are signed</td>
+<td data-label="Used by">check</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings-github">Github</h2>
+<div aria-label="Github table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+<th scope="col">Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>github.repo</code></td>
+<td data-label="Kind">table</td>
+<td data-label="What it does">Repo settings, by GitHub's own names. See GitHub below</td>
+<td data-label="Used by">github</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>github.topics</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Topics</td>
+<td data-label="Used by">github</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>github.security</code></td>
+<td data-label="Kind">table</td>
+<td data-label="What it does">Security features to turn on or off</td>
+<td data-label="Used by">github</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>github.actions</code></td>
+<td data-label="Kind">table</td>
+<td data-label="What it does">What Actions may do</td>
+<td data-label="Used by">github</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>github.labels</code></td>
+<td data-label="Kind">table</td>
+<td data-label="What it does">Labels: <code>"bug" = { color = "d73a4a", about = "..." }</code></td>
+<td data-label="Used by">github</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>github.rulesets</code></td>
+<td data-label="Kind">table</td>
+<td data-label="What it does">Branch and tag rules. See Rulesets below</td>
+<td data-label="Used by">github</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="settings-one-check">One check</h3>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[checks.test]
+run = "python -m pytest -q"
+when = ["pre-push", "ci"]
+minutes = 5
+</code></pre></div>
+<div aria-label="One check table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>run</code></td>
+<td data-label="Kind">text</td>
+<td data-label="What it does">The command, from the top of the repo</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>when</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Any of <code>pre-commit</code>, <code>pre-push</code>, <code>ci</code>. The default is <code>ci</code></td>
+</tr>
+<tr>
+<td data-label="Setting"><code>folder</code></td>
+<td data-label="Kind">text</td>
+<td data-label="What it does">Run it in this folder</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>minutes</code></td>
+<td data-label="Kind">number</td>
+<td data-label="What it does">Time limit. The default is 10</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>about</code></td>
+<td data-label="Kind">text</td>
+<td data-label="What it does">A note for people and agents</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="settings-agent-hooks">Agent hooks</h3>
+<p>Every enabled gateway requires a fresh <a href="#arbiter">Arbiter</a> decision per eligible action. The base CLI works with no gateway. A profile can serve any number of repos, and one repo can select several profiles. Check the combined settings with <code>repofiles show</code>.</p>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[arbiter]
+method = "webauthn"
+
+[agents]
+keep_out = [".github/workflows/", "LICENSE"]
+
+[agents.hooks.codex]
+write = true
+</code></pre></div>
+<p>This example enables only the Codex gateway. <code>agents.keep_out</code> applies across clients. Only Copilot currently uses <code>agents.after_edit</code>. Set a separate table under <code>agents.hooks</code> for each client. Use <code>codex</code> for Codex CLI, <code>claude</code> for Claude Code, <code>gemini</code> for Gemini CLI and <code>copilot</code> for <a href="#copilot">GitHub Copilot</a>. <a href="#clients">Check what each CLI hook covers</a>.</p>
+<div aria-label="Agent hooks table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>write</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does"><code>true</code> requires Arbiter and verified approval to install the gateway. With <code>false</code>, remove it yourself. <code>check</code> fails until it is gone. If omitted, the hook stays in place and <code>check</code> fails if any of its parts remain</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>deny_tools</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Tools this program may not use at all. Exact names, in the program's own spelling</td>
+</tr>
+</tbody>
+</table></div>
+<p>Version 0.2.0 wrote these under <code>[copilot]</code>, as <code>generate_hooks</code>, <code>deny</code> and <code>after_edit</code>. Repofiles still reads that spelling. Enabling a gateway also requires Arbiter.</p>
+<h3 id="settings-rulesets">Rulesets</h3>
+<div class="snippet"><div class="codehead"><span>TOML</span></div><pre tabindex="0"><code class="language-toml">[github.rulesets.main]
+match = ["default"]
+pull_request = true
+approvals = 1
+block_force_push = true
+</code></pre></div>
+<div aria-label="Rulesets table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Kind</th>
+<th scope="col">What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Setting"><code>target</code></td>
+<td data-label="Kind">text</td>
+<td data-label="What it does"><code>branch</code> or <code>tag</code></td>
+</tr>
+<tr>
+<td data-label="Setting"><code>match</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Branches or tags. <code>default</code> means the main branch</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>pull_request</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Changes need a pull request</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>approvals</code></td>
+<td data-label="Kind">number</td>
+<td data-label="What it does">Approvals needed</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>code_owners</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">A code owner must approve</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>fresh_approvals</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">New commits cancel old approvals</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>last_push_approval</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Someone else approves the last push</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>threads_resolved</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Review comments must be resolved</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>merge_methods</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does"><code>merge</code>, <code>squash</code>, <code>rebase</code></td>
+</tr>
+<tr>
+<td data-label="Setting"><code>status_checks</code></td>
+<td data-label="Kind">list</td>
+<td data-label="What it does">Checks that must pass</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>up_to_date</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">The branch must be up to date first</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>linear</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">No merge commits</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>signed</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Commits must be signed</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>block_force_push</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">No rewriting history</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>block_delete</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">No deleting</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>block_create</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Only people who may bypass can create one</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>block_update</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Only people who may bypass can change one</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>admins_bypass</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Repo admins can go around this rule</td>
+</tr>
+<tr>
+<td data-label="Setting"><code>on</code></td>
+<td data-label="Kind">yes/no</td>
+<td data-label="What it does">Off keeps the rule saved but not enforced</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="settings-github-1">GitHub</h3>
+<p><code>github.repo</code> takes these, by GitHub's own names: <code>description</code>, <code>homepage</code>, <code>has_issues</code>, <code>has_projects</code>, <code>has_wiki</code>, <code>has_discussions</code>, <code>is_template</code>, <code>allow_squash_merge</code>, <code>allow_merge_commit</code>, <code>allow_rebase_merge</code>, <code>allow_auto_merge</code>, <code>delete_branch_on_merge</code>, <code>allow_update_branch</code>, <code>squash_merge_commit_title</code>, <code>squash_merge_commit_message</code>, <code>merge_commit_title</code>, <code>merge_commit_message</code>, <code>allow_forking</code>, <code>web_commit_signoff_required</code>.</p>
+<p>It refuses <code>name</code>, <code>visibility</code>, <code>private</code>, <code>archived</code> and <code>default_branch</code>, so a profile can never publish, close or rename a repo.</p>
+<div aria-label="GitHub table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"><code>github.security</code></th>
+<th scope="col">What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>secret_scanning</code></td>
+<td>Find keys that were pushed</td>
+</tr>
+<tr>
+<td><code>secret_scanning_push_protection</code></td>
+<td>Stop keys before they are pushed</td>
+</tr>
+<tr>
+<td><code>dependabot_alerts</code></td>
+<td>Warn about unsafe packages</td>
+</tr>
+<tr>
+<td><code>dependabot_fixes</code></td>
+<td>Open pull requests that fix them</td>
+</tr>
+<tr>
+<td><code>private_vulnerability_reporting</code></td>
+<td>Let people report a problem in private</td>
+</tr>
+</tbody>
+</table></div>
+<div aria-label="GitHub table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"><code>github.actions</code></th>
+<th scope="col">What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td>Actions can run</td>
+</tr>
+<tr>
+<td><code>allowed_actions</code></td>
+<td><code>all</code>, <code>local_only</code> or <code>selected</code></td>
+</tr>
+<tr>
+<td><code>sha_pinning_required</code></td>
+<td>Actions must be pinned to a full commit</td>
+</tr>
+<tr>
+<td><code>default_workflow_permissions</code></td>
+<td><code>read</code> or <code>write</code></td>
+</tr>
+<tr>
+<td><code>can_approve_pull_request_reviews</code></td>
+<td>Actions can approve pull requests</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="settings-files-you-copy-in">Files you copy in</h3>
+<p>Gateway scripts and their registration files are reserved. Use <code>agents.hooks</code> to manage them.</p>
+<p>These words are filled in: <code>{{repofiles.repo}}</code>, <code>{{repofiles.owner}}</code>, <code>{{repofiles.branch}}</code>, <code>{{repofiles.year}}</code>.</p>
+<h2 id="settings-optional-integrations">Optional integrations</h2>
+<p>The shared <code>agents</code> starter enables <code>AGENTS.md</code>. Codex reads it directly. Set <code>claude = true</code> in <code>[agents]</code> only to add an import in <code>CLAUDE.md</code>. Gateways have separate switches.</p>
+<p>Use the top-level table below once, directly or by inheritance. Without it, the profile can only be used with all gateways off.</p>
+<div aria-label="Optional integrations table" class="tablebox" role="region" tabindex="0"><table class="stack">
+<thead>
+<tr>
+<th scope="col">Table</th>
+<th scope="col">Supported setting</th>
+<th scope="col">Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Table"><code>[arbiter]</code></td>
+<td data-label="Supported setting"><code>method = "webauthn"</code></td>
+<td data-label="Effect"><a href="#arbiter">One-use approval</a> for supported actions. No model, MCP or timeout approval</td>
+</tr>
+</tbody>
+</table></div>
+</article>
+<article id="safety" aria-label="Safety and records" data-group="Reference">
+<h1 id="security-and-human-approval">Safety and records</h1><p><strong>No agent should get an action through a repofiles gateway without a human approving that exact request.</strong> This applies to every supported client. A model’s verdict, a typed “yes” or an MCP response cannot grant approval.</p>
+<div aria-label="Safety and records table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Where</th>
+<th scope="col">What you can control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Your settings</td>
+<td>Keep your profiles private. Inspect borrowed profiles before trusting them. Changes to a borrowed profile require fresh trust. On Linux and macOS, lock your settings against accidental edits.</td>
+</tr>
+<tr>
+<td>Your files</td>
+<td>Preview changes with <code>repofiles diff</code>. Check destinations, links and permissions. Keep backups of managed files before replacing them. Turning off a gateway leaves its files for you to inspect and remove.</td>
+</tr>
+<tr>
+<td>Commits and pushes</td>
+<td>Use Git hooks to check staged files for common secrets, forbidden files and conflict markers. Check commit messages and author email, run tests and block unwanted pushes to protected branches.</td>
+</tr>
+<tr>
+<td>Pull requests and releases</td>
+<td>Check workflow permissions, pinned actions, timeouts, dependency updates and release tags. Configure GitHub rules for reviews, required checks, signed commits, protected branches and tags, secret scanning and push protection.</td>
+</tr>
+<tr>
+<td>Agent tools</td>
+<td>Share instructions through <code>AGENTS.md</code>. Enable a gateway per client. Choose which paths to protect and which tools to deny. The gateway refuses protected targets, shell calls and unsupported requests before asking you.</td>
+</tr>
+<tr>
+<td>Your decision</td>
+<td>On Linux and macOS, review the repository, branch and proposed operation. Verify with an enrolled passkey or compatible security key. A refusal, missing listener, changed request, reused response or two-minute timeout grants no approval.</td>
+</tr>
+<tr>
+<td>GitHub changes</td>
+<td>An incomplete comparison stops the plan. A failed or uncertain write stops the batch. Check GitHub again before retrying because earlier changes may already be live.</td>
+</tr>
+<tr>
+<td>Your records</td>
+<td>Record the commit, file tree, rules fingerprint and check results. Sign the record with SSH and verify it against trusted signers. A signature identifies the key used.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Upgrading from an older version?</strong> Earlier gateways could allow calls without your approval. Installing a new package does not replace scripts already in your repos. Keep agents out until you’ve checked each installation, enabled Arbiter and tested a refusal. <a href="#arbiter-upgrade-an-existing-gateway">Follow the upgrade steps</a>.</p>
+<p><strong>Check the whole path.</strong> An agent can read Markdown instructions. Connecting an MCP server does not make every tool read them or pass through the hook. Test a refusal in each client before giving it access to real work. If the client skips the hook, continues after a client-side timeout, or can write directly, repofiles cannot enforce that decision. Keep sensitive files, credentials and publication rights under separate control.</p>
+<h2 id="what-it-cant-do">What it can't do</h2>
+<ul>
+<li>Local Git hooks only cover Git operations that invoke them in that clone. Another clone, a web edit or an API call through an MCP server can miss them. To protect a remote branch, configure rules on your Git host.</li>
+<li>The search for passwords and keys finds common shapes only. For a full scan, use a tool made for it.</li>
+<li>GitHub settings are for GitHub. The rest works with any Git host.</li>
+<li>The base test workflow targets Linux, macOS and Windows. Windows needs Git for Windows. The POSIX lock and local Arbiter listener are unavailable there.</li>
+</ul>
+<h2 id="fingerprints">Fingerprints</h2>
+<p>Each set of rules has a fingerprint. <code>repofiles check --record result.json</code> writes which rules a commit was checked against, and what came out. No names, emails or code. <code>repofiles sign</code> signs it with your SSH key, and <code>repofiles verify</code> checks it.</p>
+<p>Choose a new path for each record. A record reports a result and cannot prove the checks actually ran. Verification rejects inconsistent results. To authenticate a record, supply both <code>--who</code> and <code>--signers</code>. Verification without them checks no signature. A signature identifies the signing key. It cannot establish who wrote the code or who approved release.</p>
+</article>
+<article id="trouble" aria-label="Troubleshooting" data-group="Reference">
+<h1 id="troubleshooting">Troubleshooting</h1><div aria-label="Troubleshooting table" class="tablebox" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">What you see</th>
+<th scope="col">What to do next</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>check</code> reports differences on the first run</td>
+<td>Read each finding. A starter may require files you have to supply. Inspect <code>repofiles diff</code> before making changes.</td>
+</tr>
+<tr>
+<td><code>apply</code> printed manual steps</td>
+<td>Inspect the worktree and existing hooks. Resolve the steps and check again. A guarded plan with a manual step stops before writing. An ordinary plan may already have made changes.</td>
+</tr>
+<tr>
+<td>A hook file exists but nothing happens</td>
+<td>Check <code>git config --show-origin --get core.hooksPath</code>, run <code>repofiles doctor --repo .</code> from the Git root and review the actual client’s trust and discovery. Try a refusal in a disposable repo.</td>
+</tr>
+<tr>
+<td>The installed version and the client disagree</td>
+<td>Compare <code>repofiles --version</code> and the Python import check in <a href="#install">Install</a> in the exact environment the client uses.</td>
+</tr>
+<tr>
+<td>A gateway request times out</td>
+<td>No approval was granted by Arbiter. Check whether the client still acted, then investigate its timeout policy before trying again.</td>
+</tr>
+<tr>
+<td>A GitHub write loses its connection</td>
+<td>Check the destination and compare again. An earlier request may have succeeded. Never retry an uncertain write blindly.</td>
+</tr>
+<tr>
+<td>A signed check record needs validation</td>
+<td>Check the signature against a signer list you trust independently. Compare the recorded commit, tree, rule fingerprint and results with what you intended to test.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="report-a-bug">Report a bug</h2>
+<p><a href="https://github.com/aabiro/repofiles/issues/new?template=bug.yml" rel="noreferrer">Include your version and system, what you expected, what happened and the steps to repeat it.</a> Remove secrets, private instructions and approval links.</p>
+<h2 id="report-a-security-issue">Report a security issue</h2>
+<p><a href="https://github.com/aabiro/repofiles/security/advisories/new" rel="noreferrer">Send a private report</a> with the affected version and a minimal way to reproduce the issue. Keep sensitive details out of public issues.</p>
+</article>
+<article id="origin" aria-label="A note from Aaryn" data-group="Reference">
+<h1>A note from Aaryn</h1><p><strong>I started repofiles because my coding agents weren’t listening.</strong></p>
+<p>“Run the tests. Ask before adding a dependency. Tell me what failed.” I kept typing the same things at the start of every session. I wanted to write them down once and have them there the next time I opened a project.</p>
+<p>I already had dotfiles for my machines. Why couldn’t I do that for my repos? That’s how repofiles started.</p>
+<p>What surprised me was how naturally security and testing came together in one profile. You can keep <code>.env</code> out of a commit, run your tests before a push and bring those checks into a pull request. You can take that setup with you to your next repo, too.</p>
+<h2 id="a-second-set-of-eyes-on-your-tests">A second set of eyes on your tests</h2>
+<p>An agent can run tests as it works. GitHub Copilot’s cloud agent can do that in a temporary workspace on <a href="https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment" rel="noreferrer">GitHub Actions</a>. When you open a pull request, a separate workflow can run your tests again and check the change against your repo’s rules.</p>
+<p>On this project, the pull request checks caught a <a href="https://github.com/aabiro/repofiles/actions/runs/52329466958" rel="noreferrer">file handling bug on Windows</a> after the same tests passed on Linux and macOS. After the fix, <a href="https://github.com/aabiro/repofiles/actions/runs/52331378403" rel="noreferrer">all six jobs passed</a>. You can also run the checks yourself. Repofiles works locally without an agent or a GitHub Actions runner.</p>
+<h2 id="why-the-gateway-matters">Why the gateway matters</h2>
+<p>The gateway is where it clicked for me. Say you want an agent to leave your database migrations alone. Put <code>migrations/</code> on one list. Repofiles can put it under <strong>Ask before changing</strong> in <code>AGENTS.md</code> and use that same list to block a direct edit when the agent’s client runs the hook and honors the result.</p>
+<p><strong><a href="#arbiter">Arbiter</a> is the next step.</strong> My rule is simple. An agent can ask. You decide. Every gateway you enable in 0.5.0 requires fresh passkey approval for each eligible action. Saying yes once never gives the agent a standing yes.</p>
+<p>I hope repofiles earns a place in your toolkit. <a href="https://github.com/aabiro/repofiles/issues/new?template=idea.yml" rel="noreferrer">Tell me what you’re building and what would help you next</a>. Found a bug? <a href="https://github.com/aabiro/repofiles/issues/new?template=bug.yml" rel="noreferrer">Follow the steps in the bug report</a>. Please <a href="https://github.com/aabiro/repofiles/security/advisories/new" rel="noreferrer">report security issues privately</a>.</p>
+<p>This is just the start. <strong>Keep building.</strong></p>
+<details class="demo"><summary>Watch the terminal demo (animated)</summary><p><img alt="Terminal demo of profile setup and a blocked commit" height="760" loading="lazy" src="demo.gif" width="1000"/></p></details>
+<h2 id="license">License</h2>
+<p><a href="https://github.com/aabiro/repofiles/blob/v0.5.0/LICENSE" rel="noreferrer">MIT</a></p>
+</article>
+ <div class="pager enhanced">
+ <a id="prev" href="#start"><svg class="svg i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M11 6l-6 6 6 6"/></svg><span><small>Previous</small><b></b></span></a>
+ <a id="next" href="#profiles"><span><small>Next</small><b></b></span><svg class="svg i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+ </div>
+ <footer><span>repofiles 0.5.0 · <a href="https://github.com/aabiro/repofiles/blob/v0.5.0/LICENSE">MIT</a></span><span><a href="https://github.com/aabiro/repofiles">GitHub</a><a href="https://pypi.org/project/repofiles/0.5.0/">PyPI</a><a href="https://github.com/aabiro/repofiles/issues/new?template=idea.yml">Share an idea</a></span></footer>
+</main>
+<aside class="rail enhanced" aria-label="In this chapter">
+ <div class="eyebrow">On this page</div>
+ <nav id="contents" aria-label="On this page"></nav>
+ <div class="rail-help">
+ <b>Need a hand?</b>
+ <a href="#trouble">Troubleshooting <svg class="svg i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+ </div>
+</aside>
+</div>
+<dialog id="search" aria-label="Search documentation">
+ <div class="searchline"><svg class="svg i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5.5 5.5"/></svg><input id="query" placeholder="Search docs, commands and settings" aria-label="Search docs, commands and settings" autocomplete="off" type="search" maxlength="150" spellcheck="false"><button aria-label="Close search" class="icon" id="close-search"><svg class="svg i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
+ <p id="hits" role="status"></p>
+ <div id="results"></div>
+ <div class="searchfoot"><span>↑ ↓ Navigate</span><span>Enter Open</span><span>Esc Close</span></div>
+</dialog>
+<dialog id="viewer" aria-label="Approval example">
+ <div class="viewer-bar"><span>Arbiter example</span><button type="button" id="close-viewer" class="icon" aria-label="Close example"><svg class="svg i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
+ <img alt="" id="example">
+ <p id="caption"></p>
+</dialog>
+<div class="feedback" role="status" aria-live="polite" hidden></div>
+<template id="copy-button"><button class="copy" type="button" title="Copy code" aria-label="Copy code"><svg class="svg i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16H3V5a2 2 0 0 1 2-2h10v1"/></svg><span>Copy</span></button></template>
+<script src="site.js"></script>
+</body>
+</html>

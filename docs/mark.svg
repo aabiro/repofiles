@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">repofiles, three rays through one gateway</title>
+  <rect width="64" height="64" rx="14" fill="#0a1c20"/>
+  <path d="M8 30A24 8 0 0 1 56 30" stroke="#589a97" stroke-width="2.5" fill="none"/>
+  <g fill="#83ecda" stroke="#0a1c20" stroke-width="2.6" stroke-linejoin="round" paint-order="stroke">
+    <path d="M10 13 16.6 10.3 29.6 47.2 27.4 48Z"/>
+    <path d="M28.5 7H35.5L33.25 47H30.75Z"/>
+    <path d="M54 13 47.4 10.3 34.4 47.2 36.6 48Z"/>
+  </g>
+  <path d="M8 30A24 8 0 0 0 56 30" stroke="#0a1c20" stroke-width="6.8" fill="none"/>
+  <path d="M8 30A24 8 0 0 0 56 30" stroke="#f5fffc" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <circle cx="32" cy="54.1" r="3.3" fill="#f5fffc"/>
+</svg>
