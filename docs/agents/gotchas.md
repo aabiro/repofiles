@@ -1,5 +1,7 @@
 # Gotchas
 
+- On Windows a path starting with a single slash can change the root while keeping the drive. Check both the anchor and the resolved parent before writing. Close temporary files before cleanup even if a write fails. Tests must isolate both `HOME` and `USERPROFILE`.
+
 - GitHub can omit `bypass_actors` for a reader without write access. A hidden list is unknown. Stop the whole plan when verification is incomplete. A failed read can be retried with a new comparison. A timed-out write may already have taken effect.
 
 - The standard gateway and the [guarded gateway](../arbiter.md) handle unsupported calls differently. The latter requires the package and its optional extra under `python3 -I`. Testing the command directly cannot prove that a client found it or honored its decision.

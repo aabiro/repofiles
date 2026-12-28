@@ -4,6 +4,8 @@ The versions follow [Semantic Versioning](https://semver.org). While the version
 
 ## 0.5.0
 
+- Write targets must stay relative to the repository. Profiles reject Windows drive and rooted paths on every platform. On Windows, reserved file names are refused too. A failed write closes its temporary file before cleanup so the original error remains visible.
+
 - GitHub comparisons now stop on incomplete reads, including missing ruleset bypass lists and unavailable label pages. Changes are checked again before writing. After a failed or uncertain write, inspect GitHub and compare again before trying anything else. Earlier requests may already have succeeded.
 
 - Repofiles runs on its own. `init` starts with an empty rule page and no client integrations. Choose `init --example` for an example. The `agents`, `solo`, `team` and `open-source` starters keep shared instructions in `AGENTS.md`. To continue generating the Claude pointer, set `claude = true` under `[agents]`. Existing files stay in place. Refresh reviewed packs after updating a profile.

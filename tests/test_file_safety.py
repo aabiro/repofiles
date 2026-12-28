@@ -1,7 +1,10 @@
 """Write safeguards run against files in the test's private Git repositories."""
 
+import ntpath
 import os
 import stat
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -128,15 +131,50 @@ def test_unknown_script_is_never_registered(put, profile_of, name):
     assert not (repo.root / program.file).exists()
 
 
+@pytest.mark.parametrize("name", ["/tmp/out", r"\out", "C:out", "D:/out", r"\\server\share\out", r"sub\..\out", r"sub\.GiT\config"])
+def test_destinations_must_be_relative_on_every_platform(tmp_path, name):
+    root = tmp_path / "checkout"
+    root.mkdir()
+    with pytest.raises(Mistake, match="safe place"):
+        safeio.local(root, name)
+    assert not list(root.iterdir())
+
+
+@pytest.mark.parametrize("name", ["file:stream", "dir/NUL.txt", "dir./file", ".git /config"])
+def test_windows_reserved_names_are_refused(tmp_path, name, monkeypatch):
+    class Windows:
+        name = "nt"
+        path = ntpath
+
+    monkeypatch.setattr(safeio, "os", Windows)
+    assert safeio.local(tmp_path, "docs/guide.md") == tmp_path / "docs/guide.md"
+    with pytest.raises(Mistake, match="safe place"):
+        safeio.local(tmp_path, name)
+
+
 def test_failed_write_keeps_the_old_file_and_mode(tmp_path, monkeypatch):
     file = tmp_path / "settings.json"
     file.write_bytes(b"{}\n")
     before = file.stat()
     entries = set(tmp_path.iterdir())
 
+    create, unlink = tempfile.NamedTemporaryFile, Path.unlink
+    opened = []
+
+    def track(*args, **kwargs):
+        stream = create(*args, **kwargs)
+        opened.append(stream)
+        return stream
+
+    def check_closed(path, **kwargs):
+        assert path == Path(opened[0].name) and opened[0].closed
+        return unlink(path, **kwargs)
+
     def stop(fd):
         raise OSError("out of space")
 
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", track)
+    monkeypatch.setattr(Path, "unlink", check_closed)
     monkeypatch.setattr(os, "fsync", stop)
     with pytest.raises(OSError, match="out of space"):
         safeio.write(file, b'{"changed": true}')

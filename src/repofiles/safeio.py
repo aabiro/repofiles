@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import stat
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from repofiles.schema import Mistake
 
@@ -25,11 +25,18 @@ def ordinary(path: Path) -> bool:
 
 def local(root: Path, name: str) -> Path:
     """Never redirect a write through an existing directory link."""
-    part = Path(name)
-    if part.is_absolute() or part.drive or not part.parts or ".." in part.parts or any(s.casefold() == ".git" for s in part.parts):
+    # Profiles travel between platforms. A Windows path can reset the root without specifying a drive.
+    part, windows = Path(name), PureWindowsPath(name)
+    if part.anchor or windows.anchor or not part.parts or any(s.casefold() in ("..", ".git") for s in windows.parts):
         raise Mistake(f"{name} isn't a safe place to write")
+    if os.name == "nt":
+        for item in windows.parts:
+            reserved = os.path.isreserved(item) if hasattr(os.path, "isreserved") else PureWindowsPath(item).is_reserved()
+            if reserved or ":" in item or item.endswith((" ", ".")):
+                raise Mistake(f"{name} isn't a safe place to write")
     path = root / part
-    if path.parent.resolve() != root.resolve() / part.parent or path.is_symlink():
+    base, parent = root.resolve(), path.parent.resolve()
+    if not parent.is_relative_to(base) or parent != base / part.parent or path.is_symlink():
         raise Mistake(f"{name} isn't a safe place to write through a link")
     ordinary(path)
     return path
@@ -50,21 +57,21 @@ def write(path: Path, data: bytes, mode: int = 0o600, *, exclusive: bool = False
         if not (prior[1] & 0o222) or not os.access(path, os.W_OK):
             raise Mistake(f"{path} is read-only. Left it alone")
         mode = prior[1] & 0o777
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".repofiles-", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, prefix=".repofiles-", delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-            stream.close()
-            temporary.chmod(mode)
-            if snapshot(path) != prior:
-                raise Mistake(f"{path} changed while writing. Left it alone")
-            if prior is None and os.name != "nt":
-                os.link(temporary, path)
-            elif prior is None:
-                temporary.rename(path)
-            else:
-                temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        temporary.chmod(mode)
+        if snapshot(path) != prior:
+            raise Mistake(f"{path} changed while writing. Left it alone")
+        if prior is None and os.name != "nt":
+            os.link(temporary, path)
+        elif prior is None:
+            temporary.rename(path)
+        else:
+            temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
