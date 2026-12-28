@@ -10,7 +10,7 @@ required = ["AGENTS.md"]
 
 [agents]
 write = true
-claude = true
+# Set claude = true to add an @AGENTS.md pointer to CLAUDE.md.
 max_words = 1500
 read_first = ["docs/agents/architecture.md", "docs/agents/decisions.md", "docs/agents/gotchas.md"]
 rules = ["working", "safety", "finishing"]

@@ -10,11 +10,11 @@
 
 **Dotfiles set up your computer. Repofiles set up your repos, and tell your AI agents the rules.**
 
-Write down once how you like a repo to be: Git settings, commit messages, branches, code checks, GitHub settings, and the rules AI agents follow. Keep it in `~/.repofiles`. Use it everywhere.
+Set your Git preferences, commit rules, branch rules, code checks and GitHub settings once. Keep them in a private profile and reuse them across repositories. **Repofiles works without any coding agent.** You choose whether to write instructions, enable individual gateways or [require one-use passkey approval](docs/arbiter.md).
 
 ![A check finds a leaked key and missing setup, apply fixes the setup, and the next commit with a key in it is stopped](https://raw.githubusercontent.com/aabiro/repofiles/main/docs/demo.gif)
 
-**Rules that agents read, and a gateway that can refuse.** repofiles writes your rules into `AGENTS.md`. It can also write the repofiles gateway, a hook that an agent program asks before each tool call: for Claude Code, Codex, Gemini CLI and GitHub Copilot's agent. An edit to a path you protect is refused. [More below](#the-repofiles-gateway)
+**Optional integrations.** Share your instructions in `AGENTS.md`. A [gateway](#the-repofiles-gateway) can refuse recognized edits to protected paths when a client invokes it and honors the result. Enable Claude Code, Codex, Gemini CLI or GitHub Copilot individually. The base installation needs none of them.
 
 ## Install
 
@@ -22,7 +22,7 @@ Write down once how you like a repo to be: Git settings, commit messages, branch
 uv tool install repofiles
 ```
 
-Or `pipx install repofiles`. It needs Python 3.11 and Git, and nothing else.
+Or `pipx install repofiles`. The base tool needs Git and Python 3.11 or later. It has no third-party Python runtime dependencies. GitHub operations use `gh`. The optional `arbiter` extra adds WebAuthn verification for local Linux and macOS use.
 
 ## Try it
 
@@ -66,7 +66,13 @@ If another tool already manages `~/.repofiles`, pick a separate directory before
 3. In the repo, run `repofiles use mine` and `repofiles diff`. Inspect the plan, then run `repofiles apply` if it is right. Review and stage only the intended files.
 4. Run `repofiles check` and `repofiles doctor --repo .` in the Git root. The latter checks local files and warns if you selected a child folder for Claude Code. It cannot see which hooks an agent has actually approved or run.
 
-The top-level name `arbiter` is reserved. The comment in a new profile makes no decision and installs no service. Leave it unset. There is no list or graph format and no MCP approval prompt.
+### Optional passkey approval
+
+The `arbiter` name is reserved for an explicit choice in your TOML profile. The commented example in a new profile leaves it off. After trusted enrollment, use `[arbiter]` with `method = "webauthn"` to require a fresh decision for each supported operation. A refusal, timeout, missing listener or invalid response leaves that operation unapproved. There is no model or MCP fallback.
+
+[Try one file, see the approval screens and read the limits](docs/arbiter.md). A process with your account's permissions may still change settings or files directly. Keep privileged access separate from agents.
+
+### Optional starter profiles
 
 For the previous starter, use `repofiles init --example` in a new directory. Existing profiles are left in place. Here is an optional example that imports starter rules and also uses your own page.
 
@@ -117,16 +123,18 @@ When a profile says `git.hooks = true`, as `base` does, `apply` puts three Git h
 They live in `.git/hooks`, which Git never pushes. So each clone, on each computer, needs its own `repofiles apply`.
 
 - A hook of your own is left alone. So is a hooks folder that another tool keeps (`core.hooksPath`). `apply` prints the one line to add there: `repofiles hook <name> "$@"`.
-- On a computer without repofiles, the hook says that nothing was checked and lets the commit through.
-- If the clone has no assignment, the hook warns that no checks ran and allows the operation. If the assigned profile is missing or invalid, the operation stops. Confirm your assignment and the Git hooks with `repofiles doctor --repo .`.
+- The standard hook warns and allows a commit if Repofiles is missing. A generated guarded Git hook requires the selected installation and an assigned Arbiter profile. A custom hooks folder requires separate integration.
+- If the clone has no assignment, the standard hook warns that no checks ran and allows the operation. If the assigned profile is missing or invalid, the operation stops. Confirm your assignment and the Git hooks with `repofiles doctor --repo .`.
 
 ## Rules for coding agents
 
-`apply` keeps a block in `AGENTS.md`, which most coding agents read, and points `CLAUDE.md` to it. The Git rules, commands and limits in that block come from the same settings the hooks check. Change one setting, and the rule and the check change together. What you wrote in those files stays.
+The `agents`, `solo`, `team` and `open-source` starters share instructions through `AGENTS.md`. The blank profile leaves instruction writing off. Set `write = true` in `[agents]` to maintain a block in `AGENTS.md`. Repofiles preserves text outside that block.
+
+To also add an `@AGENTS.md` pointer to `CLAUDE.md`, explicitly set `claude = true` under `[agents]`. Older starters did this automatically. Upgrading leaves an existing pointer or personal file alone. The pointer is text. It does not enable the Claude gateway. Each program has its own hook setting.
 
 ### The repofiles gateway
 
-A rule in `AGENTS.md` asks. The gateway can refuse. It is a hook, written from the same profile, that the agent program asks before each tool call:
+The standard gateway uses the path and tool rules in your profile. This example enables two clients. Leave out either table to skip that client in a new setup.
 
 ```toml
 [agents]
@@ -146,12 +154,12 @@ deny_tools = ["WebFetch"]
 |---|---|---|---|---|
 | GitHub Copilot's agent | `copilot` | Two files in `.github/hooks/` | Yes | Merges the two files into the default branch. For its command line program: trusts the folder |
 | Claude Code | `claude` | A script in `.claude/hooks/`, and one entry in `.claude/settings.json` | In a session on one repo | Accepts the workspace trust dialog |
-| Codex CLI | `codex` | A script in `.codex/hooks/`, and one entry in `.codex/hooks.json` | No | Trusts the hook in `/hooks` |
+| Codex CLI | `codex` | A script in `.codex/hooks/`, and one entry in `.codex/hooks.json` | No | Opens the trusted project root and reviews the actual command in `/hooks` |
 | Gemini CLI | `gemini` | A script in `.gemini/hooks/`, and one entry in `.gemini/settings.json` | Google's pages don't say | Reads the warning it shows for a new hook |
 
-In the three JSON files, `apply` puts its one entry in place and leaves every other letter of yours as it is. `write` means the same for all four programs. With `true` the hook must be in the repo, and `apply` writes it. With `false` it must be gone: `apply` removes nothing, and `check` fails until you have taken it out. If `write` is missing, repofiles installs nothing and warns about an existing gateway. `check` fails while its parts remain without an explicit choice. A hook judges the edits an agent makes with its file tools. A shell command can still change a protected file.
+In the three JSON files, `apply` puts its one entry in place and leaves every other letter of yours as it is. `write` means the same for all four programs. With `true` the hook must be in the repo, and `apply` writes it. With `false` it must be gone: `apply` removes nothing, and `check` fails until you have taken it out. If `write` is missing, repofiles installs nothing and warns about an existing gateway. `check` fails while its parts remain without an explicit choice. The standard gateway considers recognized file calls. A shell command can still change a protected file. When enabled, [Arbiter](docs/arbiter.md) requires verified approval for eligible file calls and refuses unsupported tools, including the shell. A client that skips the hook is outside both controls.
 
-The hooks follow the vendors' documentation of December 2026. Each was tried once against the program itself, on Linux: Claude Code 2.1.358, Codex CLI 0.179.0, Gemini CLI 0.72.1 and GitHub Copilot's command line program 1.0.126. Copilot cloud agent was not tried. In Claude Code, Codex and Gemini CLI a hook that fails lets the call through. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
+Earlier **standard gateway** trials in December 2026 recorded one Linux run each for Claude Code 2.1.358, Codex CLI 0.179.0, Gemini CLI 0.72.1 and GitHub Copilot's command line program 1.0.126. Those trials did not exercise the new guarded hooks or prove cloud enforcement. A client may allow a call if it misses the hook, the interpreter fails to start, or a timeout occurs. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
 
 `repofiles lock` protects the selected settings directory against accidental changes. The owner can undo a normal lock. `lock --hard` needs administrative privileges, which some machines grant without a password. Git metadata is excluded. A lock does not prevent another process with sufficient privileges from changing permissions. `repofiles doctor` reads the directory status without writing a probe file.
 
@@ -162,7 +170,7 @@ repofiles github                 # compare. Changes nothing
 repofiles github --apply         # asks first
 ```
 
-It covers merge settings, branch and tag rules, security, Actions, labels and topics. It uses the [GitHub CLI](https://cli.github.com), so it never sees your token. It can't make a repo public, rename it, archive it or delete anything.
+It covers merge settings, branch and tag rules, security, Actions, labels and topics. It uses the [GitHub CLI](https://cli.github.com), so it never sees your token. It cannot make a repo public, rename it, archive it or delete the repository. Updating a named ruleset can replace existing protections. Compare the entire rule before applying it.
 
 On GitHub's free plan, branch rules only work in public repos. The Git hooks still guard your own pushes.
 
@@ -209,7 +217,7 @@ The action runs `repofiles check --pack .github/repofiles.json`. It checks the f
 | Where | What happens |
 | --- | --- |
 | In your clone | A coding agent that runs Git normally triggers the hooks you installed there. |
-| In a cloud workspace | Commit `AGENTS.md` so agents that read it see your instructions. `agents.keep_out` asks them to check with you before editing a file. On its own it cannot block a write. With a hook switched on, GitHub Copilot's agent is refused. |
+| In a cloud workspace | Commit `AGENTS.md` so agents that read it see your instructions. `agents.keep_out` asks them to check with you before editing a file. On its own it cannot block a write. Whether an agent honors a gateway depends on its runtime. The local Arbiter listener is unavailable in a separate cloud workspace. |
 | On a pull request | The runner uses the committed pack. It skips local Git configuration and the generated `AGENTS.md` block comparison. A detached checkout also skips branch name checks. |
 
 `github.actions.enabled` switches Actions for the whole repository. GitHub manages [Copilot cloud agent access](https://docs.github.com/en/copilot/how-tos/manage-your-account/manage-policies) separately. [Copilot hooks](https://docs.github.com/en/copilot/reference/hooks-reference) in `.github/hooks/` can deny tool calls during a session, and `repofiles apply` writes them when your profile [switches them on](docs/copilot.md). The Git hooks installed by `repofiles apply` live in `.git/hooks/` and stay in that clone.
@@ -234,7 +242,7 @@ Choose a new path for each record. A record reports a result and cannot prove th
 - It can't force a rule on a change it never sees. Its hooks run only in a clone where someone ran `repofiles apply`. A teammate who hasn't, GitHub's website, and a bot or an agent that writes through GitHub's API (by way of an MCP server, for example) never run them. `git commit --no-verify` skips them even where they are installed. A rule that must hold for every change, such as no rewriting of `main`, review before merging or tests that pass, belongs in GitHub's rules (`repofiles github --apply`) and on the build server (`repofiles pack`).
 - The search for passwords and keys finds common shapes only. For a full scan, use a tool made for it.
 - GitHub settings are for GitHub. The rest works with any Git host.
-- It's new. The tests run on Linux, macOS and Windows. On Windows it needs Git for Windows, and `lock` isn't available there.
+- The base test workflow targets Linux, macOS and Windows. Windows needs Git for Windows. The POSIX lock and local Arbiter listener are unavailable there.
 
 ## License
 

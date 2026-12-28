@@ -56,15 +56,26 @@ def unchanged(text: str) -> bool:
     return RULES.sub(r"\1 =", text) == RULES.sub(r"\1 =", TEMPLATE.read_text("utf-8"))
 
 
-def entry(name: str) -> dict[str, Any]:
+def guarded(name: str, fingerprint: str) -> str:
+    """Pin the active profile in a separate gateway that denies errors."""
+    if not re.fullmatch("[0-9a-f]{64}", fingerprint) or name not in (*PROGRAMS, "copilot"):
+        raise Mistake("Verified gateways require a profile fingerprint")
+    text = TEMPLATE.with_name("approval_hook.py").read_text("utf-8")
+    return text.replace('PROGRAM = ""', f"PROGRAM = {name!r}").replace('RULES_SHA256 = ""', f"RULES_SHA256 = {fingerprint!r}")
+
+
+def entry(name: str, verified: bool = False) -> dict[str, Any]:
     """The one entry that makes a program ask the script before each tool call."""
     program = PROGRAMS[name]
-    return {"matcher": "*", "hooks": [{**program.more, "type": "command", "command": program.command}]}
+    handler: dict[str, Any] = {**program.more, "type": "command", "command": program.command}
+    if verified:
+        handler["timeout"] = 150000 if name == "gemini" else 150
+    return {"matcher": "*", "hooks": [handler]}
 
 
-def by_hand(name: str) -> str:
+def by_hand(name: str, verified: bool = False) -> str:
     """What to put in the program's file by hand, when repofiles can't: the file as it would be with nothing else in it."""
-    return json.dumps({"hooks": {PROGRAMS[name].event: [entry(name)]}}, indent=2) + "\n"
+    return json.dumps({"hooks": {PROGRAMS[name].event: [entry(name, verified)]}}, indent=2) + "\n"
 
 
 def read(path: Path) -> str | None:
@@ -100,13 +111,13 @@ def off(title: str, still: list[str]) -> str:
     return f"The profile switches the {title} gateway off, and part of it is still in the repo: {', '.join(still)}. Take it out yourself: repofiles never deletes"
 
 
-def registered(now: str | None, name: str) -> str:
+def registered(now: str | None, name: str, verified: bool = False) -> str:
     """The program's file with the gateway's entry in it. The entry is put in place, at the end of its list, or put right where
     it stands. Every other letter of the file stays as it was: its layout, its line ends, its order. When nothing has to
     change, the text comes back as it was. A Mistake says why the file can't be changed, in words that follow the file's name."""
-    program, want = PROGRAMS[name], entry(name)
+    program, want = PROGRAMS[name], entry(name, verified)
     if now is None:
-        return by_hand(name)
+        return by_hand(name, verified)
     data, hooks, entries = _hooks(now, program)
     mine = [i for i, one in enumerate(entries) if any(_own(h) for h in one["hooks"])]
     if len(mine) > 1 or (mine and not all(_own(h) for h in entries[mine[0]]["hooks"])):

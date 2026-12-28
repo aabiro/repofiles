@@ -1,5 +1,5 @@
 {
-  "fingerprint": "fa1272e50b591dab873c5e10c7be370f1c45062eeba5d1b38e796e1d248aca23",
+  "fingerprint": "ea4f7a97b614f3fc7115e8ae794f926c525f31175762b79eb0a2f1cfc9fa29ee",
   "profiles": [
     "open-source",
     "conventional",
@@ -8,7 +8,6 @@
   "repofiles_pack": 1,
   "settings": {
     "about": "Python projects: Ruff and pytest",
-    "agents.claude": true,
     "agents.keep_out": [
       ".github/workflows/",
       ".github/repofiles.json",

@@ -106,14 +106,15 @@ def copilot_files(p: Profile) -> dict[str, str]:
     policy = {"protected": protected, "deny": hook.get("deny_tools", []), "after_edit": p.get("agents.after_edit", [])}
     env = {"REPOFILES_COPILOT": json.dumps(policy, sort_keys=True)}
     hooks = {}
-    if policy["deny"] or policy["protected"]:
-        hooks["preToolUse"] = [{"type": "command", "bash": f"python3 -I {COPILOT_SCRIPT} pre", "timeoutSec": 10, "env": env}]
+    verified = bool(p.get("arbiter"))
+    if verified or policy["deny"] or policy["protected"]:
+        hooks["preToolUse"] = [{"type": "command", "bash": f"python3 -I {COPILOT_SCRIPT} pre", "timeoutSec": 150 if verified else 10, "env": env}]
     if policy["after_edit"]:
         hooks["postToolUse"] = [{"type": "command", "bash": f"python3 -I {COPILOT_SCRIPT} post", "timeoutSec": 10, "env": env}]
     if not hooks:
         raise Mistake("Set agents.keep_out, agents.after_edit or deny_tools under [agents.hooks.copilot] before generating hooks")
     return {
-        COPILOT_SCRIPT: Path(__file__).with_name("copilot_hook.py").read_text("utf-8"),
+        COPILOT_SCRIPT: gateway.guarded("copilot", p.fingerprint) if verified else Path(__file__).with_name("copilot_hook.py").read_text("utf-8"),
         COPILOT_CONFIG: json.dumps({"version": 1, "hooks": hooks}, indent=2) + "\n",
     }
 
@@ -121,6 +122,8 @@ def copilot_files(p: Profile) -> dict[str, str]:
 def gateway_script(p: Profile, name: str) -> str:
     """The script of the repofiles gateway for one program, with the profile's rules in it."""
     protected, denied = keep_out(p, gateway.PROGRAMS[name].title), hook_for(p, name).get("deny_tools", [])
+    if p.get("arbiter"):
+        return gateway.guarded(name, p.fingerprint)
     if not protected and not denied:
         raise Mistake(f"Set agents.keep_out, or deny_tools under [agents.hooks.{name}], before writing its hook")
     return gateway.script(name, protected, denied)
@@ -129,6 +132,7 @@ def gateway_script(p: Profile, name: str) -> str:
 class Setup:
     def __init__(self, p: Profile, repo: Repo, force: bool = False):
         self.p, self.repo, self.force = p, repo, force
+        self.effects: list[dict] = []
         self.book = safeio.local(repo.common, "repofiles/written.json")
         try:
             self.wrote: dict[str, str] = json.loads(self.book.read_text("utf-8")) if self.book.is_file() else {}
@@ -166,6 +170,8 @@ class Setup:
 
     def save(self, name: str, text: str, mode: int = 0o644) -> Callable[[], None]:
         before = safeio.snapshot(self.inside(name))
+        if self.p.get("arbiter"):
+            self.effects.append(file_effect(name, before, text, mode))
 
         def do() -> None:
             path = self.inside(name)
@@ -302,9 +308,9 @@ class Setup:
         file, path = program.file, self.inside(program.file)
         try:
             now = gateway.read(path)
-            new = gateway.registered(now, name)
+            new = gateway.registered(now, name, bool(self.p.get("arbiter")))
         except Mistake as why:
-            return [Step(f"Left {file} alone: it {why}. To switch the gateway on, put this in it yourself:\n" + textwrap.indent(gateway.by_hand(name), "    ").rstrip())]
+            return [Step(f"Left {file} alone: it {why}. To switch the gateway on, put this in it yourself:\n" + textwrap.indent(gateway.by_hand(name, bool(self.p.get("arbiter"))), "    ").rstrip())]
         if new == now:
             return []
         if now is None:
@@ -319,7 +325,9 @@ class Setup:
         for key, value in self.p.get("git.config", {}).items():
             if not re.fullmatch(r"[A-Za-z][\w-]*(\.[^\n=]+)?\.[A-Za-z][\w-]*", key) or RISKY.match(key):
                 raise Mistake(f"git.config: {key} can run programs or isn't a setting. Set it yourself if you want it")
-            if self.repo.git("config", "--local", "--get", key, ok=(0, 1)).strip() != str(value):
+            existing = self.repo.git("config", "--local", "--get", key, ok=(0, 1))
+            if existing.strip() != str(value):
+                self.effects.append({"git_config": key, "before": existing, "set": str(value)})
                 out.append(Step(f"Set {key} = {value}", lambda k=key, v=value: self.repo.git("config", "--local", k, str(v)) and None))
         return out
 
@@ -330,11 +338,13 @@ class Setup:
             return [Step(f'Left the hooks alone: another tool keeps them in {own}. Add `repofiles hook <name> "$@"` there')]
         out = []
         for name in HOOKS:
-            path, text = safeio.local(self.repo.common, f"hooks/{name}"), script(name)
+            path, text = safeio.local(self.repo.common, f"hooks/{name}"), script(name, bool(self.p.get("arbiter")))
             if path.exists() and path.read_bytes() != text.encode():
                 out.append(Step(f'Left your {name} hook alone. Add this line to it: repofiles hook {name} "$@"'))
             elif not path.exists() or not os.access(path, os.X_OK):
                 before = safeio.snapshot(path)
+                if self.p.get("arbiter"):
+                    self.effects.append(file_effect(f"Git hooks/{name}", before, text, 0o755))
                 out.append(Step(f"Install the {name} hook", lambda q=path, t=text, old=before: _script(q, t, old)))
         return out
 
@@ -347,6 +357,17 @@ RISKY = re.compile(
     r"(?i)(alias\.|core\.(hookspath|fsmonitor|sshcommand|editor|pager|askpass|gitproxy|attributesfile|excludesfile|worktree)|credential\.|filter\.|include(if)?\.|url\."
     r"|diff\..*(command|textconv|external)|diff\.external|merge\..*\.driver|mergetool\.|difftool\.|gpg\.(.*\.)?program|sequence\.editor|pager\.|remote\.|http\.|uploadpack\.|receivepack\.|protocol\.|submodule\.|user\.)"
 )
+
+
+def file_effect(name: str, before: tuple[bytes, int] | None, text: str, mode: int) -> dict:
+    return {
+        "file": name,
+        "previous_sha256": hashlib.sha256(before[0]).hexdigest() if before else None,
+        "previous_mode": oct(before[1]) if before else None,
+        "result_mode": oct(before[1] & 0o777 if before else mode),
+        "new_sha256": hashlib.sha256(text.encode()).hexdigest(),
+        "new_text": text,
+    }
 
 
 def _sum(text: str) -> str:

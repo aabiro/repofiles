@@ -1,6 +1,6 @@
 # Architecture
 
-repofiles reads settings from profiles in `~/.repofiles` and checks or sets up a Git repo with them. It is plain Python with no packages, so it installs anywhere.
+repofiles reads settings from profiles in `~/.repofiles` and checks or sets up a Git repo with them. The base CLI uses the Python standard library and Git. The optional Arbiter extra uses Yubico's WebAuthn library for local approval.
 
 ## Where things are
 
@@ -12,7 +12,11 @@ repofiles reads settings from profiles in `~/.repofiles` and checks or sets up a
 | `apply.py` | Plans and applies changes to a repository, including backups |
 | `safeio.py` | Validates ordinary file targets and prepares replacement bytes before switching files |
 | `gateway.py` | For Claude Code, Codex and Gemini CLI: the hook's script, and its one entry in a JSON file the owner may already have |
-| `gateway_hook.py`, `copilot_hook.py` | The hook scripts that are copied into a repo. They run there without repofiles |
+| `gateway_hook.py`, `copilot_hook.py` | Standard scripts copied into a repo. They run there without repofiles |
+| `approval_hook.py`, `agent_request.py` | Optional guarded scripts call the installed CLI library and check the profile fingerprint and file targets |
+| `arbiter.py` | Prepares one request, verifies the assertion and checks the action again |
+| `approver.py`, `approval.html` | One local listener and a browser page for the owner |
+| `passkey.py` | Enrollment and WebAuthn verification through the optional dependency |
 | `hooks.py` | What runs on commit and push |
 | `github.py` | Compares and changes settings on GitHub, through `gh` |
 | `record.py` | Fingerprint records, signing and checking |
@@ -26,7 +30,8 @@ repofiles reads settings from profiles in `~/.repofiles` and checks or sets up a
 
 ## What must never happen
 
-- `check`, `diff` and `github` without `--apply` change something.
+- Inspection alone changes a repository. Keep explicit effects like `check --run` and `check --record` separate.
+- A guarded operation proceeds on silence, a typed answer or an invalid assertion.
 - `apply` deletes a file, or writes over one a person changed.
 - A borrowed profile runs a command before the owner trusts it.
 - A found password or key is printed.

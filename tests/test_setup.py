@@ -29,7 +29,8 @@ def test_apply_twice_changes_nothing_the_second_time(put, folder):
     p = profile.load(["team", "python"])
     assert do(p, repo)
     assert do(p, repo) == []
-    assert (folder / "CLAUDE.md").read_text() == "@AGENTS.md\n"
+    assert (folder / "AGENTS.md").is_file()
+    assert not (folder / "CLAUDE.md").exists()
     assert "{{repofiles" not in (folder / ".github/workflows/ci.yml").read_text() and "branches: [main]" in (folder / ".github/workflows/ci.yml").read_text()
 
 
@@ -54,9 +55,44 @@ def test_the_starters_pass_their_own_checks(put, folder):
     assert [r for r in check(p, repo) if r.state == "fail" and r.name != "commits"] == []
 
 
-def test_your_files_are_yours(put, folder):
+@pytest.mark.parametrize("name", ["agents", "solo", "team", "open-source"])
+@pytest.mark.parametrize("existing", [False, True])
+def test_client_files_are_opt_in(name, existing, put, folder):
+    files = {"README.md": "# Project\n"}
+    previous = b"@AGENTS.md\r\n\r\nMy existing instructions.\r\n"
+    if existing:
+        files["CLAUDE.md"] = previous
+    repo = put(files)
+    p = profile.load([name])
+    assert p.get("agents.write") is True and not p.get("agents.claude")
+    assert not p.get("agents.hooks") and not p.get("arbiter")
+    for force in (False, True):
+        do(p, repo, force=force)
+        assert (folder / "AGENTS.md").is_file()
+        path = folder / "CLAUDE.md"
+        assert (path.read_bytes() if path.exists() else None) == (previous if existing else None)
+        assert not any((folder / item).exists() for item in (".claude", ".codex", ".gemini", ".github/hooks"))
+
+
+def test_starter_leaves_a_personal_claude_page_untouched(put, folder):
+    text = b"These are my instructions.\r\n"
+    repo = put({"CLAUDE.md": text})
+    do(profile.load(["agents"]), repo)
+    assert (folder / "CLAUDE.md").read_bytes() == text
+
+
+def test_pointer_can_still_be_requested_without_a_hook(put, folder, profile_of):
+    p = profile_of('extends = ["team"]\n[agents]\nclaude = true\n')
+    repo = put({"README.md": "# Project\n"})
+    do(p, repo)
+    assert do(p, repo) == []
+    assert (folder / "CLAUDE.md").read_bytes() == b"@AGENTS.md\n"
+    assert not (folder / ".claude").exists()
+
+
+def test_your_files_are_yours(put, folder, profile_of):
     repo = put({".editorconfig": "mine\n", "AGENTS.md": "# Ours\n\nKeep this.\n", "CLAUDE.md": "Be kind.\n"})
-    p = profile.load(["base", "agents"])
+    p = profile_of('extends = ["base", "agents"]\n[agents]\nclaude = true\n')
     said = do(p, repo)
     assert any("Left .editorconfig alone" in s for s in said) and (folder / ".editorconfig").read_text() == "mine\n"
     text = (folder / "AGENTS.md").read_text()

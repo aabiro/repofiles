@@ -1,5 +1,7 @@
 # Copilot agent hooks
 
+This page describes the optional **standard** hook. The [Arbiter variant](arbiter.md) requires a local listener, trusted Python with the optional extra and the assigned profile. A remote cloud worker cannot reach your local listener. Verify the actual client and keep server-side protections in place.
+
 The repofiles gateway is a hook that an agent program asks before each tool call.
 This page is about the first one, for GitHub Copilot's agent. The hooks for
 Claude Code, Codex and Gemini CLI have [a page of their own](agents.md).

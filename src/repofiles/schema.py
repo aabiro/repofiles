@@ -93,7 +93,7 @@ HOOK_KEYS = {"write": "yes/no", "deny_tools": "list"}
 AFTER_EDIT = ("python-syntax", "trailing-whitespace")
 # Version 0.2.0 kept these under [copilot]. They still work and mean the same.
 OLD_COPILOT = {"copilot.generate_hooks": "write", "copilot.deny": "deny_tools"}
-# Names that are reserved for future use. A profile can't set one yet, so nobody takes it for something that already works.
+# Reserved namespaces accept only their exact, implemented contract. Never interpret a missing field as permission.
 RESERVED = ("arbiter",)
 
 RULESET = {
@@ -222,8 +222,10 @@ def validate(data: dict[str, Any], where: str) -> dict[str, Any]:
         raise Mistake(f"{where}: move copilot.protected entries to agents.keep_out and keep any paths already listed there")
     _renamed(out, where)
     for key, value in out.items():
+        if key == "arbiter" and value == {"method": "webauthn"}:
+            continue
         if key.split(".")[0] in RESERVED:
-            raise Mistake(f"{where}: {key.split('.')[0]} is reserved for future use. It does nothing in this version, so leave it out")
+            raise Mistake(f'{where}: arbiter is reserved for the exact table [arbiter] with method = "webauthn"')
         if key not in BY_KEY:
             raise _unknown(where, key, BY_KEY)
         s = BY_KEY[key]

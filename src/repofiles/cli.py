@@ -10,15 +10,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-from repofiles import __version__, apply, github, hooks, lock, profile, record, safeio
-from repofiles.check import Result, check
+from repofiles import __version__, apply, arbiter, github, hooks, lock, profile, record, safeio
+from repofiles.check import Result, check, commands
 from repofiles.profile import Profile
 from repofiles.repo import NoProfile, Repo, remote_key
 from repofiles.schema import PROGRAMS, Mistake
 
 MARKS = {"ok": "ok  ", "fail": "FAIL", "skip": "skip"}
 PACK = ".github/repofiles.json"
-RESERVATION = "# The top-level name arbiter is reserved for future use. Leave it unset.\n"
+RESERVATION = '# The top-level name arbiter is reserved for verified approval. Opt in only after enrollment.\n# arbiter = { method = "webauthn" }\n'
 FIRST = (
     RESERVATION
     + """# Write your rules in agents/project.md. Set write to true to include them in AGENTS.md.
@@ -114,7 +114,20 @@ def c_profiles(a: argparse.Namespace) -> int:
 
 def c_use(a: argparse.Namespace) -> int:
     p = profile.load(a.profile)
-    key = a.match or Repo(a.repo).key
+    repo = None if a.match else Repo(a.repo)
+    key = a.match or repo.key
+    if a.match:
+        book = profile.repos()
+        if book.get(key) != a.profile and any(profile.load(names).get("arbiter") for names in book.values()):
+            raise Mistake("A guarded match cannot be replaced in bulk. Review your assignments in trusted settings")
+    else:
+        try:
+            old = repo.names()
+        except NoProfile:
+            old = None
+        if old and old != a.profile and (previous := profile.load(old)).get("arbiter"):
+            need_trust(previous)
+            arbiter.approve(previous, repo, "Change selected profile", lambda: {"new": a.profile, "fingerprint": profile.load(a.profile).fingerprint})
     profile.checked_home().mkdir(mode=0o700, parents=True, exist_ok=True)
     profile.assign(key, a.profile)
     print(f"{key} uses {p.title}\nSee what it would change: repofiles diff\nSee what doesn't match:   repofiles check")
@@ -144,9 +157,19 @@ def c_check(a: argparse.Namespace) -> int:
         return worst
     repo = Repo(a.repo)
     p = profile.unpack(Path(a.pack)) if a.pack else chosen(repo, a.profile)
+    when = "ci" if a.ci else None
     if a.run:
         need_trust(p)
-    results = check(p, repo, a.run, "ci" if a.ci else None)
+        try:
+            selected = chosen(repo)
+        except NoProfile:
+            selected = p
+        if selected.get("arbiter") or p.get("arbiter"):
+            if a.pack or a.profile or not selected.get("arbiter"):
+                raise Mistake("Run approved commands from the assigned profile only. Packs and overrides can be checked without --run")
+            if commands(p, when):
+                arbiter.approve(p, repo, "Run project checks", lambda: {"checks": commands(p, when)})
+    results = check(p, repo, a.run, when)
     if a.record:
         record.write(Path(a.record), record.make(p, repo, results))
     if a.json:
@@ -162,7 +185,21 @@ def c_apply(a: argparse.Namespace) -> int:
     only_look = a.command == "diff"
     if not only_look:
         need_trust(p)
-    steps = apply.Setup(p, repo, getattr(a, "force", False)).steps()
+    force = getattr(a, "force", False)
+    setup = apply.Setup(p, repo, force)
+    steps = setup.steps()
+    if not only_look and p.get("arbiter") and steps:
+        if any(s.do is None for s in steps) or len(setup.effects) != len(steps):
+            raise Mistake("Manual steps remain. Nothing applied. Run repofiles diff and resolve them before approval")
+
+        def describe() -> dict:
+            fresh = apply.Setup(p, repo, force)
+            planned = fresh.steps()
+            if len(planned) != len(steps) or any(s.do is None for s in planned) or fresh.effects != setup.effects:
+                raise Mistake("The plan changed. Nothing applied. Inspect a new diff")
+            return {"force": force, "git_directory": str(repo.common), "changes": fresh.effects}
+
+        arbiter.approve(p, repo, "Apply repository settings", describe)
     for s in steps:
         if s.do and not only_look:
             s.do()
@@ -182,10 +219,14 @@ def c_hook(a: argparse.Namespace) -> int:
     try:
         names = repo.names()
     except NoProfile as e:
+        if a.require_arbiter:
+            raise Mistake("A protected hook needs an assigned profile with verified approval") from None
         print(f"repofiles: {e}. No checks ran", file=sys.stderr)
         return 0
     p = profile.load(names)  # An assigned but unreadable profile must stop the operation.
     need_trust(p)
+    if a.require_arbiter and not p.get("arbiter"):
+        raise Mistake("The guarded hook requires the arbiter. Inspect the selected profile")
     faults = hooks.hook(p, repo, a.name, a.args, sys.stdin.read() if a.name == "pre-push" else "")
     if faults:
         print(f"\nrepofiles stopped this {'push' if a.name == 'pre-push' else 'commit'}:\n" + "\n".join(f"  - {f}" for f in faults) + "\n", file=sys.stderr)
@@ -216,7 +257,18 @@ def c_github(a: argparse.Namespace) -> int:
         print(f"\n{len(changes)} to change. To do it: repofiles github --apply")
         return 1
     need_trust(p)
-    if not a.yes:
+    if p.get("arbiter"):
+        if notes:
+            raise Mistake("GitHub checks are incomplete. No change was authorized")
+
+        def describe() -> dict:
+            current, problems = github.plan(p, slug)
+            if current != changes or problems:
+                raise Mistake("GitHub settings changed or could not be verified. Plan them again")
+            return {"target": slug, "requests": [vars(c) for c in current]}
+
+        arbiter.approve(p, repo, "Change GitHub settings", describe)
+    elif not a.yes:
         try:
             if input(f"\nChange these on {slug}? Type yes: ").strip().lower() != "yes":
                 print("Nothing was changed")
@@ -288,6 +340,9 @@ def c_pack(a: argparse.Namespace) -> int:
             print(f"{PACK} is up to date")
             return 0
         profile.unpack(path)  # A different file at this name belongs to the owner.
+    if p.get("arbiter"):
+        arbiter.approve(p, repo, "Write rules pack", lambda: apply.file_effect(PACK, safeio.snapshot(safeio.local(repo.root, PACK)), packed.decode(), 0o644))
+    if path.is_file():
         apply.Setup(p, repo).aside(PACK, path)
     path.parent.mkdir(exist_ok=True)
     safeio.write(path, packed, 0o644)
@@ -320,8 +375,18 @@ def _diagnose_repo(folder: Path) -> int:
     if not profile.trusted(p):
         print("FAIL  This profile has not been trusted at its current fingerprint")
         bad += 1
+    if p.get("arbiter"):
+        try:
+            print(arbiter.status())
+            if not arbiter.channel().is_socket():
+                print("No listener. Protected requests will be refused until the owner runs repofiles arbiter listen")
+        except Mistake as error:
+            print(f"FAIL  {error}")
+            bad += 1
+    else:
+        print("No independent approval configured for this profile")
     if p.get("git.hooks"):
-        problems = hooks.installation(repo)
+        problems = hooks.installation(repo, bool(p.get("arbiter")))
         if problems:
             print("FAIL  " + "\nFAIL  ".join(problems))
             bad += 1
@@ -376,6 +441,10 @@ def c_doctor(a: argparse.Namespace) -> int:
     if a.repo is not None:
         bad += _diagnose_repo(Path(a.repo))
     return 1 if bad else 0
+
+
+def c_arbiter(a: argparse.Namespace) -> int:
+    return arbiter.command(a.action)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -435,9 +504,12 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--profile", nargs="+", help="also compare the rules")
     s.add_argument("--signers", help="an SSH allowed_signers file")
     s.add_argument("--who", help="whose signature to expect")
+    s = add("arbiter", c_arbiter, "Enroll a passkey on a trusted device or review one request")
+    s.add_argument("action", choices=["enroll", "add-key", "listen", "status"])
     s = add("doctor", c_doctor, "Check the settings directory without writing to it")
     s.add_argument("--repo", help="also inspect the selected profile, local Git hooks and four gateway installations")
     s = add("hook", c_hook, "Run a Git hook. Git calls this for you")
+    s.add_argument("--require-arbiter", action="store_true", help="refuse missing or unprotected assignments")
     s.add_argument("name", choices=hooks.HOOKS)
     s.add_argument("args", nargs="*")
     return top

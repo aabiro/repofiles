@@ -2,6 +2,14 @@
 
 The versions follow [Semantic Versioning](https://semver.org). While the version starts with 0, a release may still change a setting or a command, and this page says so when one does.
 
+## 0.5.0
+
+- Repofiles runs on its own. `init` starts with an empty rule page and no client integrations. Choose `init --example` for an example. The `agents`, `solo`, `team` and `open-source` starters keep shared instructions in `AGENTS.md`. To continue generating the Claude pointer, set `claude = true` under `[agents]`. Existing files stay in place. Refresh reviewed packs after updating a profile.
+- [Arbiter](docs/arbiter.md) adds optional, single-use WebAuthn approval to selected local actions. It needs the `arbiter` extra, trusted enrollment and a local listener. The generated guarded gateways refuse unsupported calls. Confirm delivery and enforcement in each client. A program with the owner's permissions can still act outside the hooks.
+- `apply` preserves existing gateway files when a switch is disabled or omitted. It warns about leftover components, and `check` fails until the owner resolves them. Review the plan and the resulting changes. Guarded apply stops on unresolved manual steps.
+- In 0.4.0 the main Claude Code session directed a helper to implement automatic gateway removal. The helper implemented it and flagged the behavior. Release instructions were given while the maintainer's deletion question was still open. Version 0.4.1 stopped automatic removal. Upgrading cannot restore previously removed files. Check backups and version history if you used 0.4.0.
+- Local writes check targets, modes and backups. `doctor --repo .` reports common setup problems without writing a probe. Record verification checks consistency and requires a signers file when verifying a named identity.
+
 ## 0.4.1
 
 - Changed: `write = false` means the same for every agent program now. The hook must be gone, and you take it out. `apply` removes nothing and says what is still in the repo. `check` fails until it is gone, and passes once it is. In 0.4.0, `apply` removed the script and the entry for Claude Code, Codex and Gemini CLI by itself. In one case it also removed a settings file that was not its own: a file of yours that held nothing but the gateway's entry. `apply` deletes nothing again, as before 0.4.0.

@@ -13,6 +13,9 @@ dynamic = ["version"]
 keywords = ["repofiles", "dotfiles", "git", "git-hooks", "agents-md", "github", "rulesets", "repository"]
 classifiers = ["Development Status :: 4 - Beta", "Environment :: Console", "Intended Audience :: Developers", "Topic :: Software Development :: Version Control :: Git"]
 
+[project.optional-dependencies]
+arbiter = ["fido2>=2.3.0,<3"]
+
 [project.scripts]
 repofiles = "repofiles.cli:main"
 

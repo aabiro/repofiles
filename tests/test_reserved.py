@@ -1,4 +1,4 @@
-"""Names that are reserved for future use. A profile can't set one yet."""
+"""Only the implemented method can use the reserved namespace."""
 
 import tomllib
 
@@ -13,8 +13,8 @@ def test_the_reserved_names():
 
 @pytest.mark.parametrize("name", RESERVED)
 @pytest.mark.parametrize("text", ["{name} = true", '{name} = "on"', "[{name}]\nask = true", "[{name}.rules]\nask = true"])
-def test_a_reserved_name_cannot_be_set(name, text):
-    with pytest.raises(Mistake, match=f"mine: {name} is reserved for future use. It does nothing in this version, so leave it out"):
+def test_unsupported_arbiter_forms_are_still_rejected(name, text):
+    with pytest.raises(Mistake, match=f"mine: {name} is reserved for the exact table"):
         validate(tomllib.loads(text.format(name=name)), "mine")
 
 

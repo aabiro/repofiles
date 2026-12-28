@@ -7,18 +7,24 @@ import re
 import sys
 from pathlib import Path
 
-from repofiles import safeio
+from repofiles import arbiter, passkey, safeio
 from repofiles.check import as_text, commands, commit_faults, matches, message_faults, run_command, secrets_in
 from repofiles.profile import Profile
-from repofiles.repo import Repo
+from repofiles.repo import Repo, remote_key
+from repofiles.schema import Mistake
 
 HOOKS = ("commit-msg", "pre-commit", "pre-push")
 MARK = "# Written by repofiles."
 NONE = re.compile(r"0+\Z")
 
 
-def script(hook: str) -> str:
+def script(hook: str, guarded: bool = False) -> str:
     py = sys.executable.replace("'", "'\\''")
+    if guarded:
+        return f"""#!/bin/sh
+{MARK} Protected Git hook. A missing installation or assignment must stop Git.
+exec '{py}' -I -m repofiles hook --require-arbiter {hook} "$@"
+"""
     return f"""#!/bin/sh
 {MARK} Change it in your profile, not here.
 if [ -x '{py}' ] && '{py}' -c 'import repofiles' 2>/dev/null; then
@@ -30,7 +36,7 @@ echo "repofiles isn't installed here, so nothing was checked." >&2
 """
 
 
-def installation(repo: Repo) -> list[str]:
+def installation(repo: Repo, guarded: bool = False) -> list[str]:
     """Explain when Git will not use the expected local hooks."""
     other = repo.git("config", "--get", "core.hooksPath", ok=(0, 1)).strip()
     if other:
@@ -40,7 +46,7 @@ def installation(repo: Repo) -> list[str]:
         path = safeio.local(repo.common, f"hooks/{name}")
         if not path.is_file():
             problems.append(f"{name} is missing")
-        elif path.read_bytes() != script(name).encode():
+        elif path.read_bytes() != script(name, guarded).encode():
             problems.append(f"{name} differs from the generated hook")
         elif not os.access(path, os.X_OK):
             problems.append(f"{name} is not executable")
@@ -112,6 +118,23 @@ def hook(p: Profile, repo: Repo, name: str, args: list[str], stdin: str = "") ->
     if name == "commit-msg":
         return commit_msg(p, repo, args[0])
     out = pre_commit(p, repo) if name == "pre-commit" else pre_push(p, repo, stdin)
+    if not out and p.get("arbiter"):
+
+        def details() -> dict:
+            info: dict = {"checks": commands(p, name)}
+            if name == "pre-push":
+                if len(args) != 2 or not stdin.strip():
+                    raise Mistake("Verified pushes need the remote and the exact reference updates")
+                destination = remote_key(args[1])
+                if "://" in args[1] and not destination:
+                    raise Mistake("Cannot verify the push destination")
+                info.update(destination=destination or args[1], url_sha256=passkey.fingerprint(args[1].encode()), changes=stdin.splitlines())
+            else:
+                staged = repo.git("diff", "--cached", "--no-ext-diff", "--no-textconv", "--raw", "--no-abbrev", "--no-renames")
+                info.update(staged=staged.splitlines())
+            return info
+
+        arbiter.approve(p, repo, "Push Git references" if name == "pre-push" else "Prepare a commit", details)
     if not out:
         out = [f"{r.name}: {r.said}" for n, c in commands(p, name).items() if (r := run_command(repo, n, c)).state == "fail"]
     return out

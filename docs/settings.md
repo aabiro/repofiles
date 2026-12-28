@@ -1,6 +1,6 @@
 # Every setting
 
-A profile is a folder with a `profile.toml`. Anything you leave out isn't checked. This page is written from the code by `docs/make_settings.py`.
+A profile is a folder with a `profile.toml`. Check inherited settings too. Merge conflicts and leftover gateway files can still be reported when a setting is absent. This page is written from the code by `docs/make_settings.py`.
 
 Tables add up when profiles are put together, lists get longer, and for everything else the later profile wins.
 
@@ -225,10 +225,12 @@ It refuses `name`, `visibility`, `private`, `archived` and `default_branch`, so 
 
 These words are filled in: `{{repofiles.repo}}`, `{{repofiles.owner}}`, `{{repofiles.branch}}`, `{{repofiles.year}}`.
 
-## Reserved names
+## Optional integrations
 
-This top-level name is reserved. Leave it unset. A comment is fine. A value, table or nested setting is rejected. No arbiter or MCP approval service runs.
+The shared `agents` starter enables `AGENTS.md`. Set `claude = true` in `[agents]` only if you want a pointer in `CLAUDE.md` as well. Gateways have separate switches.
 
-| Name | |
-|---|---|
-| `arbiter` | Reserved for future use |
+The top-level name below is reserved for the method shown. Omitting it leaves approval off unless a parent profile enables it.
+
+| Table | Supported setting | Effect |
+|---|---|---|
+| `[arbiter]` | `method = "webauthn"` | [One-use approval](arbiter.md) for supported actions. No model, MCP or timeout approval |

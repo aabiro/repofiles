@@ -1,10 +1,12 @@
 # The repofiles gateway for Claude Code, Codex and Gemini CLI
 
+This page describes the **standard** gateway. The [optional Arbiter](arbiter.md) uses a different script, requires a trusted local Python 3.11+ installation with the extra, and refuses unsupported calls. Test the actual client before relying on either mode.
+
 The repofiles gateway is a hook that an agent program asks before a tool call.
 It can refuse the call. This page is about three programs: Claude Code, the
 Codex CLI and Gemini CLI. GitHub Copilot's agent has [a page of its own](copilot.md).
 
-**Tried once against each program.** These hooks follow what Anthropic, OpenAI
+**Historical tests of the standard scripts.** These hooks follow what Anthropic, OpenAI
 and Google document on their own pages, read in December 2026. The tests feed
 the hook made-up tool calls in the documented shape. Each hook was also tried
 against the program itself, on Linux, in a scratch repo with made-up files:
@@ -242,9 +244,11 @@ write = true
   refused, with Python's message as the reason. Run `repofiles apply` to write
   the script again, or take the entry out. `repofiles check` says when Git does
   not track the script.
-- **A session that starts in a subfolder.** Claude Code and Gemini CLI read
-  their settings from the folder a session starts in. Started below the top of
-  the repo, they do not run the hook.
+- **A session that starts in a subfolder.** A client can miss the root
+  settings when launched below the Git root. Test the exact version and folder.
+  A fallback inside a hook command only works once the client calls it.
+  In Codex, check project trust for the actual root and review the hook
+  separately. In Claude Code, an untrusted workspace can skip project settings.
 - **The command in the entry.** It starts `python3` through the program's own
   shell. That was tried with all three programs on Linux, and on no other system. A
   Windows computer does not always have Python under the name `python3`, and
