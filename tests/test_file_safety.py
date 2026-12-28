@@ -125,7 +125,7 @@ def test_no_backups_through_a_directory_link(put, profile_of, tmp_path):
 def test_unknown_script_is_never_registered(put, profile_of, name):
     program = gateway.PROGRAMS[name]
     repo = put({program.script: "# Owned by this project\n"})
-    p = profile_of(f'[agents]\nkeep_out = ["LICENSE"]\n[agents.hooks.{name}]\nwrite = true')
+    p = profile_of(f'arbiter = {{ method = "webauthn" }}\n[agents]\nkeep_out = ["LICENSE"]\n[agents.hooks.{name}]\nwrite = true')
     run(p, repo)
     assert (repo.root / program.script).read_text() == "# Owned by this project\n"
     assert not (repo.root / program.file).exists()

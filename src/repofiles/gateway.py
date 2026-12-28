@@ -15,8 +15,7 @@ from typing import Any
 from repofiles.schema import Mistake
 
 SCRIPT = "repofiles_gateway.py"  # an entry is the gateway's own when its command names this file
-TEMPLATE = Path(__file__).with_name("gateway_hook.py")
-RULES = re.compile(r"(?m)^(PROGRAM|KEEP_OUT|DENY_TOOLS) = .*$")
+TEMPLATE = Path(__file__).with_name("approval_hook.py")
 
 
 @dataclass(frozen=True)
@@ -34,48 +33,46 @@ class Program:
         return f"{self.file.split('/')[0]}/hooks/{SCRIPT}"
 
 
-# Each command finds the top of the repo the way the vendor's own examples do. Gemini CLI puts the folder into the command
-# as text, already quoted, so its variable stands without quotes. Other programs run Claude Code's entry too, and not all of
-# them are known to set its variable. Without it the script would not be found, and a script that is not found refuses every
-# call. So that one entry asks Git for the top of the repo when the variable is missing.
+# Ask Git for the root before starting Python. A missing interpreter or root must produce a refusal.
+# Claude can also launch from outside the project, with its project directory in the environment.
+def command(script: str, *, claude: bool = False, phase: str = "") -> str:
+    where = ' -C "${CLAUDE_PROJECT_DIR:-.}"' if claude else ""
+    arg = f" {phase}" if phase else ""
+    return f'root=$(git{where} rev-parse --show-toplevel) && python3 -I "$root/{script}"{arg} || exit 2'
+
+
 PROGRAMS = {
-    "claude": Program("Claude Code", ".claude/settings.json", "PreToolUse", 'python3 -I "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/hooks/repofiles_gateway.py"'),
-    "codex": Program("Codex", ".codex/hooks.json", "PreToolUse", 'python3 -I "$(git rev-parse --show-toplevel)/.codex/hooks/repofiles_gateway.py"'),
-    "gemini": Program("Gemini CLI", ".gemini/settings.json", "BeforeTool", "python3 -I $GEMINI_PROJECT_DIR/.gemini/hooks/repofiles_gateway.py", {"name": "repofiles-gateway"}),
+    "claude": Program("Claude Code", ".claude/settings.json", "PreToolUse", command(f".claude/hooks/{SCRIPT}", claude=True), {"onFailure": "block"}),
+    "codex": Program("Codex", ".codex/hooks.json", "PreToolUse", command(f".codex/hooks/{SCRIPT}"), {"onFailure": "block"}),
+    "gemini": Program("Gemini CLI", ".gemini/settings.json", "BeforeTool", command(f".gemini/hooks/{SCRIPT}"), {"name": "repofiles-gateway"}),
 }
 
 
-def script(name: str, keep_out: list[str], deny_tools: list[str]) -> str:
-    """The script for one program: the shared one, with the program's name and its rules in the three lines at the top."""
-    rules = {"PROGRAM": name, "KEEP_OUT": keep_out, "DENY_TOOLS": deny_tools}
-    return RULES.sub(lambda line: f"{line[1]} = {ascii(rules[line[1]])}", TEMPLATE.read_text("utf-8"))
-
-
-def unchanged(text: str) -> bool:
-    """Whether a file is the script as this version writes it, whatever rules it holds. If so, nobody changed it by hand."""
-    return RULES.sub(r"\1 =", text) == RULES.sub(r"\1 =", TEMPLATE.read_text("utf-8"))
+def unchanged(text: str, path: str) -> bool:
+    """Recognize only the complete generated script for this location, including a valid pin."""
+    pin = re.search(r"(?m)^RULES_SHA256 = '([0-9a-f]{64})'$", text)
+    return pin is not None and any(item.script == path and text == guarded(name, pin[1]) for name, item in PROGRAMS.items())
 
 
 def guarded(name: str, fingerprint: str) -> str:
     """Pin the active profile in a separate gateway that denies errors."""
     if not re.fullmatch("[0-9a-f]{64}", fingerprint) or name not in (*PROGRAMS, "copilot"):
         raise Mistake("Verified gateways require a profile fingerprint")
-    text = TEMPLATE.with_name("approval_hook.py").read_text("utf-8")
+    text = TEMPLATE.read_text("utf-8")
     return text.replace('PROGRAM = ""', f"PROGRAM = {name!r}").replace('RULES_SHA256 = ""', f"RULES_SHA256 = {fingerprint!r}")
 
 
-def entry(name: str, verified: bool = False) -> dict[str, Any]:
+def entry(name: str) -> dict[str, Any]:
     """The one entry that makes a program ask the script before each tool call."""
     program = PROGRAMS[name]
     handler: dict[str, Any] = {**program.more, "type": "command", "command": program.command}
-    if verified:
-        handler["timeout"] = 150000 if name == "gemini" else 150
+    handler["timeout"] = 150000 if name == "gemini" else 150
     return {"matcher": "*", "hooks": [handler]}
 
 
-def by_hand(name: str, verified: bool = False) -> str:
+def by_hand(name: str) -> str:
     """What to put in the program's file by hand, when repofiles can't: the file as it would be with nothing else in it."""
-    return json.dumps({"hooks": {PROGRAMS[name].event: [entry(name, verified)]}}, indent=2) + "\n"
+    return json.dumps({"hooks": {PROGRAMS[name].event: [entry(name)]}}, indent=2) + "\n"
 
 
 def read(path: Path) -> str | None:
@@ -111,19 +108,23 @@ def off(title: str, still: list[str]) -> str:
     return f"The profile switches the {title} gateway off, and part of it is still in the repo: {', '.join(still)}. Take it out yourself: repofiles never deletes"
 
 
-def registered(now: str | None, name: str, verified: bool = False) -> str:
+def registered(now: str | None, name: str) -> str:
     """The program's file with the gateway's entry in it. The entry is put in place, at the end of its list, or put right where
     it stands. Every other letter of the file stays as it was: its layout, its line ends, its order. When nothing has to
     change, the text comes back as it was. A Mistake says why the file can't be changed, in words that follow the file's name."""
-    program, want = PROGRAMS[name], entry(name, verified)
+    program, want = PROGRAMS[name], entry(name)
     if now is None:
-        return by_hand(name, verified)
+        return by_hand(name)
     data, hooks, entries = _hooks(now, program)
     mine = [i for i, one in enumerate(entries) if any(_own(h) for h in one["hooks"])]
     if len(mine) > 1 or (mine and not all(_own(h) for h in entries[mine[0]]["hooks"])):
         raise Mistake(f"names {SCRIPT} more than once, or beside a command of your own. Leave it one entry of its own")
-    if mine and entries[mine[0]] == want:
-        return now
+    if mine:
+        previous = entries[mine[0]]
+        if previous == want:
+            return now
+        if not _recognized(previous, program):
+            raise Mistake(f"contains a custom command or options naming {SCRIPT}. Review the whole entry by hand")
     kept = [want if mine and i == mine[0] else one for i, one in enumerate(entries)] + ([] if mine else [want])
     after = _in_place(now, program.event, mine[0] if mine else None, want)
     try:
@@ -133,6 +134,23 @@ def registered(now: str | None, name: str, verified: bool = False) -> str:
     if not good:  # never write a file that would not hold exactly what it should
         raise Mistake("is laid out in a way that repofiles can't follow")
     return after
+
+
+def _recognized(previous: dict, program: Program) -> bool:
+    """Recognize the current command and earlier generated ones without adopting a user's command."""
+    if set(previous) != {"matcher", "hooks"} or len(previous["hooks"]) != 1:
+        return False
+    handler = previous["hooks"][0]
+    if handler.get("type") != "command" or set(handler) - {"type", "command", "name", "timeout", "onFailure"}:
+        return False
+    known = {program.command, f"python3 {program.script}"}
+    if program == PROGRAMS["claude"]:
+        known.add('python3 -I "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/hooks/repofiles_gateway.py"')
+    elif program == PROGRAMS["gemini"]:
+        known.add("python3 -I $GEMINI_PROJECT_DIR/.gemini/hooks/repofiles_gateway.py")
+    else:
+        known.add(f'python3 -I "$(git rev-parse --show-toplevel)/{program.script}"')
+    return handler.get("command") in known
 
 
 def _own(handler: dict[str, Any]) -> bool:
@@ -272,4 +290,13 @@ def _hooks(text: str, program: Program) -> tuple[dict[str, Any], dict[str, Any],
     entries = hooks.get(program.event, []) if isinstance(hooks, dict) else None
     if not isinstance(entries, list) or not all(isinstance(e, dict) and isinstance(e.get("hooks"), list) and all(isinstance(h, dict) for h in e["hooks"]) for e in entries):
         raise Mistake(f"doesn't keep its hooks the way {program.title} documents it: a list under hooks.{program.event}, and in each entry a list called hooks")
+    if program == PROGRAMS["codex"]:
+        # Codex ignores the entire file on a parse failure, even if our entry is correct.
+        if set(data) - {"description", "hooks"} or (data.get("description") is not None and not isinstance(data["description"], str)):
+            raise Mistake("can only contain hooks and an optional text description at the top level for Codex. Review the original by hand")
+        for groups in hooks.values():
+            for group in groups if isinstance(groups, list) else []:
+                handlers = group.get("hooks") if isinstance(group, dict) else None
+                if isinstance(handlers, list) and any(isinstance(h, dict) and h.get("onFailure") not in (None, "continue", "block") for h in handlers):
+                    raise Mistake("contains an unknown onFailure value. Codex can skip the entire file")
     return data, hooks, entries

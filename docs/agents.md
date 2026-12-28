@@ -1,97 +1,71 @@
-# The repofiles gateway for Claude Code, Codex and Gemini CLI
+# The repofiles gateway for Codex, Claude Code and Gemini CLI
 
-This page describes the **standard** gateway. The [optional Arbiter](arbiter.md) uses a different script, requires a trusted local Python 3.11+ installation with the extra, and refuses unsupported calls. Test the actual client before relying on either mode.
+A gateway is a command hook that a client can call before using a tool. All gateways start off. In 0.5.0 each one requires [Arbiter](arbiter.md), a trusted local installation and a fresh human decision for every eligible request. You can use the CLI without a gateway. [GitHub Copilot](copilot.md) uses the same decision rule with a different event format.
 
-The repofiles gateway is a hook that an agent program asks before a tool call.
-It can refuse the call. This page is about three programs: Claude Code, the
-Codex CLI and Gemini CLI. GitHub Copilot's agent has [a page of its own](copilot.md).
+**Upgrading?** If an older hook is installed, pause the client first. Read [the upgrade steps](arbiter.md#upgrade-an-existing-gateway). Older versions could let ordinary edits through without asking. An upgrade of the Python package leaves existing hook files in place.
 
-**Historical tests of the standard scripts.** These hooks follow what Anthropic, OpenAI
-and Google document on their own pages, read in December 2026. The tests feed
-the hook made-up tool calls in the documented shape. Each hook was also tried
-against the program itself, on Linux, in a scratch repo with made-up files:
-Claude Code 2.1.358, Codex CLI 0.179.0 and Gemini CLI 0.72.1. Each refused an
-edit to a protected file with the hook's own sentence and let an ordinary edit
-through. Other versions and other systems were not tried. Try a hook in a test
-repo first, as described below.
+## Check which instructions Codex loads
+
+[Codex reads project instructions](https://developers.openai.com/codex/guides/agents-md/) from the project root down to the folder where you start. An `AGENTS.override.md` file takes precedence over `AGENTS.md` in its own directory. Instructions closer to your working folder can take precedence over earlier ones.
+
+In Codex CLI 0.179.0, run `codex debug prompt-input` locally from the folder where you plan to work. Its output can contain private instructions and environment details. Inspect it on your machine. Never paste the raw output into an issue.
+
+In an offline test with the [README example](../README.md#give-your-agents-the-same-instructions), the command showed all three instructions and the protected path in both the Git root and a child directory. It showed the `MCP.md` link. The page contents were absent. Adding a root `AGENTS.override.md` replaced the root instructions in the prompt. Checking the prompt tells you what Codex received. Check the actual edits and test results too.
 
 ## Switch one on
 
-Each program has a table of its own in the profile. Each is off until you switch it on.
+First [enroll using a trusted terminal](arbiter.md#try-one-file-without-any-agent) on Linux or macOS. Choose one or more client tables. Write the shared `[arbiter]` and `[agents]` tables only once per profile.
 
 ```toml
+[arbiter]
+method = "webauthn"
+
 [agents]
 keep_out = [".github/workflows/", "LICENSE", "*.lock"]
 
-[agents.hooks.claude]
+[agents.hooks.codex]
 write = true
-deny_tools = ["WebFetch"]
 ```
 
-Use `codex` or `gemini` in place of `claude` for the other two. A profile can
-switch on several.
+Codex reads [`AGENTS.md`](https://developers.openai.com/codex/guides/agents-md/) directly, including when you [sign in with ChatGPT](https://developers.openai.com/codex/auth/). The `codex` table above adds a tool hook. Use `claude` or `gemini` for the other two clients. A profile can enable several.
 
-1. Run `repofiles diff` to see what would change, then `repofiles apply`.
-2. Review the two files it names for each program (see the table below).
-3. Stage both and run `repofiles check`. It checks that Git tracks both files
-   and that they say what the profile says. A packed profile works too.
-4. Ask the agent to change a harmless file that `agents.keep_out` protects.
-   The hook should refuse. An unchanged file alone does not prove that a hook ran.
+1. Assign your trusted profile and run `repofiles diff` from the Git root. Inspect every change. Resolve manual steps first.
+2. Start `repofiles arbiter listen` in a trusted terminal, then run `repofiles apply` in a second terminal. Check the plan in your browser before verifying it.
+3. Review both files for each client, stage them and run `repofiles check`. A pack can check the files too. Run `repofiles doctor --repo .` on the machine where the client runs.
+4. In a disposable project, [test every client](arbiter.md#test-every-client-you-enable). A file match cannot tell you whether a client called the hook or honored a refusal.
 
 | Program | Table | The script | The entry |
 |---|---|---|---|
-| Claude Code | `[agents.hooks.claude]` | `.claude/hooks/repofiles_gateway.py` | Under `hooks.PreToolUse` in `.claude/settings.json` |
 | Codex CLI | `[agents.hooks.codex]` | `.codex/hooks/repofiles_gateway.py` | Under `hooks.PreToolUse` in `.codex/hooks.json` |
+| Claude Code | `[agents.hooks.claude]` | `.claude/hooks/repofiles_gateway.py` | Under `hooks.PreToolUse` in `.claude/settings.json` |
 | Gemini CLI | `[agents.hooks.gemini]` | `.gemini/hooks/repofiles_gateway.py` | Under `hooks.BeforeTool` in `.gemini/settings.json` |
 
-The script is the same for all three, apart from three lines at its top: the
-program's name, the paths of `agents.keep_out`, and that program's `deny_tools`.
-It needs `python3` on the PATH, version 3.9 or later, and nothing else.
+All three clients use the same template with the program name and profile fingerprint filled in. They need a POSIX shell, Git and a trusted `python3` on PATH. Confirm that `python3 -I -c 'import repofiles, fido2'` succeeds using the client's own environment. The generated commands locate the Git root and quote it, including when the path has spaces. A missing root or interpreter returns exit code 2.
 
 ## What the hook decides
 
-- A tool named in `deny_tools` is refused. The name must match exactly, in the
-  program's own spelling.
-- An edit made with one of the program's file tools is refused when its path
-  matches `agents.keep_out`. Paths match as they do for
-  [the Copilot hook](copilot.md#what-the-controls-cover): a bare name or glob
-  anywhere, a path from the top, a folder ending in `/` with all that is in it,
-  and capital letters do not count. A link is followed, so a link to a
-  protected file is protected too.
-- Everything else is let through: a tool the hook does not know, a shell
-  command, a path outside the repo, and a call it cannot read.
+| Request | Decision |
+|---|---|
+| A protected path or exact tool name in `deny_tools` | Refuse without prompting. A passkey cannot override it. |
+| A shell command, unknown tool, ambiguous target, outside path, link or malformed input | Refuse without prompting. Run tests separately in a trusted terminal or CI. |
+| A recognized file operation inside this repo | Show the request, targets and repository context for a one-use decision. Recheck the plan and gateway files after verification. |
+| No listener, No, a timeout, a changed request or an invalid response | Refuse. The next attempt needs its own decision. |
 
-To refuse, the script ends with exit code 2 and writes one sentence to standard
-error. The sentence names the rule and says how to go on. To let a call through,
-it ends with exit code 0 and prints nothing. It never prints or stores what the
-program sent it.
+A bare `keep_out` name or glob matches a file name anywhere. A path is relative to the root. A trailing slash covers a directory and its contents. Matching ignores case. The gateway also refuses Git internals, client control directories, `.github/hooks/`, `.github/repofiles.json` and `.mcp.json`.
 
-`agents.after_edit` is not part of these three hooks. In this version only the
-Copilot hook reads it.
+A refusal returns exit code 2 and a generic reason on standard error. An approved request returns 0 to let the client continue its own checks. The browser displays the exact request, which can contain sensitive input. `agents.after_edit` is available only for [Copilot](copilot.md#what-the-controls-cover).
 
 ## Your JSON file stays yours
 
 `.claude/settings.json`, `.codex/hooks.json` and `.gemini/settings.json` may hold
-settings of your own. `apply` adds one entry to the file and leaves the rest
-as it is: every other key and every other hook, in the same order and in your
-own layout.
+settings of your own. `apply` adds one entry. It preserves the order and layout of your other keys and hooks.
 
 - It puts the entry into the file in place, at the end of the list it belongs
-  to. Every other letter of the file stays as you wrote it: your indentation,
-  your line ends, your order. In a file that is all on one line, the entry
-  goes onto that line. The file as it was is kept in `.git/repofiles/before/`.
+  to. It preserves indentation and line endings. In a single-line file, the entry goes onto that line. Find the original in `repofiles/before/` in the Git common directory.
   When nothing has to change, the file is not touched.
-- It knows its own entry by the command, which names `repofiles_gateway.py`.
-  When that entry differs from what the profile asks for, `apply` puts it right
-  in the place it has, and changes nothing around it.
-- Some files are left alone: a file that is not plain JSON, a file whose
-  `hooks` are not in the shape the vendor documents, and a file that names the
-  gateway's script more than once or beside a command of your own. A comment
-  or a comma after the last item is enough. `apply` and `check` then say what
-  is in the way and print the entry to add by hand. The script is still written.
-- A script that is not as repofiles writes it is left alone, because somebody
-  may have changed it by hand. `repofiles apply --force` replaces it and keeps
-  a copy in `.git/repofiles/before/`.
+- It recognizes current and earlier generated commands that name `repofiles_gateway.py`. A recognized entry can be updated in place.
+- A comment, duplicate key, malformed structure or custom command that merely mentions the script may require manual review. `diff` shows the issue. Resolve it before applying. An unresolved manual step stops the entire guarded plan.
+- A modified script is left for the owner to inspect. For these three clients, `apply --force` can propose a replacement with a backup. It still requires verified approval. Inspect the old contents first.
 
 ## What the switches do
 
@@ -101,69 +75,25 @@ files register checks with clients. `.github/repofiles.json` is a snapshot
 for checking a repo. Workflow YAML selects how CI runs. None of those files
 grants a person or a program permission to bypass the host's controls.
 
-`arbiter` is a reserved top-level name. A comment is safe. Any attempt to
-activate it is rejected. The gateways do not request human approval through MCP.
+The only accepted method is `method = "webauthn"` under `[arbiter]`. No MCP response grants permission. Older profiles and packs remain readable so you can inspect them and diagnose missing approval settings.
 
 `write` means the same for every agent program, GitHub Copilot's included.
 
 | The profile says | What it means | `apply` | `check` |
 |---|---|---|---|
-| `write = true` | The gateway must be in the repo | Writes the script and the entry | Fails when either is missing, changed or not in Git |
+| `write = true` | Requires Arbiter | Installs the script and registration after approval | Fails without Arbiter or if either file is missing, changed or untracked |
 | `write = false` | The gateway must be gone | Removes nothing. It says what is still there | Fails while the script or the entry is still in the repo. Passes once both are gone |
 | No `write` setting | No installation requested | Leaves files in place and reports any remaining gateway | Fails if gateway parts remain. Otherwise no rule is run |
 
 `apply` never deletes. To switch a gateway off, say `write = false`, take the
-script and the entry out yourself, and `check` tells you when it is done. A
-changed profile alone never takes a gateway away, so an agent that can change
-your profile can't switch its own guard off that way.
-
-## Claude Code
-
-```toml
-[agents]
-keep_out = ["LICENSE"]
-
-[agents.hooks.claude]
-write = true
-```
-
-- **How it asks.** Claude Code runs the entry before a tool call and writes the
-  call to the script as JSON. The hook judges the file tools `Write`, `Edit` and
-  `NotebookEdit`. It also knows `MultiEdit`, which Anthropic's pages call a
-  legacy tool.
-- **Once, for each developer.** Claude Code runs no hook from a settings file
-  until the developer accepts its workspace trust dialog for the folder. In a
-  run with `-p` it asks nobody and treats the folder as trusted.
-- **Open the Git root as the workspace.** In a Claude Code 2.1.358 trial,
-  a session started in a child folder wrote a protected file. A direct call
-  to the hook in a child folder can find the script through Git. That only
-  helps if the client actually calls the hook.
-- Before starting a session, run `repofiles doctor --repo .` from the folder
-  you plan to open. If it reports a child folder, open the Git root it prints
-  and start a fresh session. A folder trust prompt alone does not establish
-  which settings were loaded. Check the client and try a harmless refusal.
-  [Claude Code hook environment](https://code.claude.com/docs/en/hooks)
-- **When the hook fails.** A hook that crashes or runs out of time (600 seconds)
-  lets the call through. Claude Code 2.1.295 and later can turn that round with
-  `"onFailure": "block"` on the entry. repofiles does not write that key,
-  because older versions do not know it. On Windows without Git Bash, Anthropic's
-  page says a failing hook refuses the call instead.
-- **In Anthropic's cloud.** Anthropic's page says a cloud session reads the
-  hooks in the repo's `.claude/settings.json` when it started with one
-  repository and none was added since. A thread in a project does not read them.
-- **Other programs read this file.** GitHub Copilot's command line program and
-  Grok Build both run the hooks in `.claude/settings.json`. So this entry can be
-  run by a program it was not written for. The script lets through every call
-  it cannot read, so that it does not stop their work. Copilot's program names
-  the file in a field of its own, `path`, so this hook lets its edits through.
-  To guard them, switch on Copilot's own hook too. The entry finds the script
-  through `CLAUDE_PROJECT_DIR`. Grok Build's page says it sets that variable,
-  and Copilot's program 1.0.126 set it in a trial. For a program that does not,
-  the entry asks Git for the top of the repo.
+script and the entry out yourself, and `check` tells you when it is done. Changing a profile alone never removes installed files. A program with direct write access may still alter the hook or its registration.
 
 ## Codex CLI
 
 ```toml
+[arbiter]
+method = "webauthn"
+
 [agents]
 keep_out = ["LICENSE"]
 
@@ -171,32 +101,39 @@ keep_out = ["LICENSE"]
 write = true
 ```
 
-- **How it asks.** Codex runs the entry before a shell command, a file edit, a
-  call to an MCP tool and its other local tools. OpenAI's page says hosted
-  tools, such as web search, do not pass through hooks. Every edit of a file
-  arrives as the tool `apply_patch`, with the text of the patch. The hook reads
-  each path from the lines `*** Add File:`, `*** Update File:`,
-  `*** Delete File:` and `*** Move to:`. One protected path refuses the whole patch.
-- **Once, for each developer.** Codex loads `.codex/hooks.json` only in a
-  project the developer trusts. It then skips a new or changed hook until the
-  developer has reviewed and trusted it in `/hooks`. Until then nothing is
-  refused by this hook. Neither `repofiles check` nor `doctor` can verify that
-  approval. The original CLI trial used temporary project trust and skipped
-  the usual hook review for that one run. In normal use review both files
-  in the exact project and inspect `/hooks`. See the [Codex hook guide](https://learn.chatgpt.com/docs/hooks).
-- **It needs Git.** The entry finds the top of the repo with
-  `git rev-parse --show-toplevel`, as the example on OpenAI's page does.
-- **When the hook fails.** OpenAI's changelog says a failed hook stops the call
-  only when the entry sets `"onFailure": "block"` (Codex 0.173.0). Its hooks
-  page does not describe that key, and repofiles does not write it.
-- **In OpenAI's cloud.** No. OpenAI's page says that with cloud orchestration
-  no command hook from a repo runs.
-- OpenAI's page also says that some tools can go round the hooks, and that
-  hooks are "a useful guardrail, not a complete enforcement boundary".
+Codex can send an `apply_patch` request containing several files. The gateway checks every recognized add, update, delete and move header. A single protected target refuses the entire patch. An unrecognized request, including a shell or MCP tool call, cannot be approved here.
+
+**Project trust and hook trust are separate.** In an isolated Linux discovery test, Codex CLI 0.179.0 listed the generated hook only after the exact project was trusted. It still marked the hook untrusted. Inspect the command and script in `/hooks`. New or changed definitions need review. No agent turn was run in that test.
+
+That version skipped the whole file when it contained a top-level `model` or `$schema` key. Repofiles now reports that conflict and leaves the file for you to review. Use only `hooks` and an optional text `description` at the top level. This check covers known conflicts and cannot validate every option in every client version.
+
+The generated command requests `onFailure: "block"`. Check the [Codex changelog](https://learn.chatgpt.com/docs/changelog) and [hook guide](https://learn.chatgpt.com/docs/hooks). Some hosted tools never reach a local hook.
+
+## Claude Code
+
+```toml
+[arbiter]
+method = "webauthn"
+
+[agents]
+keep_out = ["LICENSE"]
+
+[agents.hooks.claude]
+write = true
+```
+
+The gateway recognizes `Read`, `Write`, `Edit`, `MultiEdit` and `NotebookEdit`. Claude Code must load the settings for this workspace. Inspect the project before granting trust. Declining folder trust can leave the project hook unused.
+
+An earlier Linux trial with Claude Code 2.1.358 started in a child folder and wrote a protected file. A script that finds the root cannot help when the client never calls it. Open the root as the workspace and start a new session. `repofiles doctor --repo .` warns about child folders and mismatched `CLAUDE_PROJECT_DIR` values.
+
+The entry requests `onFailure: "block"`. [Anthropic documents it](https://code.claude.com/docs/en/hooks) for 2.1.295 and later. Verify support in your installed client. Other tools may also read Claude settings. An unrecognized request is refused.
 
 ## Gemini CLI
 
 ```toml
+[arbiter]
+method = "webauthn"
+
 [agents]
 keep_out = ["LICENSE"]
 
@@ -204,65 +141,16 @@ keep_out = ["LICENSE"]
 write = true
 ```
 
-- **How it asks.** Gemini CLI runs the entry before a tool call. The hook judges
-  the file tools `write_file` and `replace`. The entry has the name
-  `repofiles-gateway`. Google's page says a name identifies the hook in the
-  logs and in the `/hooks` commands.
-- **Once, for each developer.** Gemini CLI shows a warning the first time it
-  meets a hook from a project, and again when the hook's name or command
-  changes. Then it runs the hook. If you switched on its Trusted Folders
-  feature, the folder must be trusted too, or Gemini CLI does not read
-  `.gemini/settings.json` at all. Gemini CLI 0.72.1 did not start a run with
-  `-p` in a folder that was not trusted.
-- **How a refusal looks.** Gemini CLI shows a warning that the hook
-  `repofiles-gateway` failed. The call is refused all the same, and the agent
-  is given the hook's sentence.
-- **Start at the top of the repo.** Gemini CLI reads `.gemini/settings.json`
-  from the folder it is started in.
-- **When the hook fails.** Any exit code other than 0 and 2 gives a warning, and
-  the call goes through. Google's pages name no way to turn that round. The
-  time limit is 60 seconds.
-- **In Google's cloud.** Google's pages do not say.
-- One of Google's examples has a comment inside the settings. repofiles reads
-  the file as plain JSON, so it leaves a file with a comment alone and prints
-  the entry to add by hand.
+The gateway recognizes `read_file`, `write_file` and `replace`. Open the root, check folder trust and inspect the `repofiles-gateway` entry. Verify a refusal after any change to the command or client. The timeout in the generated Gemini entry is in milliseconds. Inspect the [Gemini CLI hook reference](https://geminicli.com/docs/hooks/reference/) for how your version treats errors.
 
 ## What the hooks do not cover
 
-- **Shell commands.** The hook does not judge what a shell command does. An
-  agent can still change a protected file with `Bash` or `PowerShell` in Claude
-  Code, `Bash` in Codex, or `run_shell_command` in Gemini CLI. You can name such
-  a tool in `deny_tools`. That stops every use of it, running the tests included.
-  The Copilot hook has the same limit.
-- **A hook that fails.** A hook that crashes lets the call through: in Claude
-  Code and Codex unless the entry says `"onFailure": "block"`, and in Gemini CLI
-  always. Anthropic's page says the same of a hook that runs out of time. The
-  pages of the other two do not say what happens then.
-- **A script that is gone.** This is the one failure that refuses. When Python
-  cannot open the script it ends with exit code 2, and all three programs read
-  that code as a refusal. Every tool call that reaches the hook is then
-  refused, with Python's message as the reason. Run `repofiles apply` to write
-  the script again, or take the entry out. `repofiles check` says when Git does
-  not track the script.
-- **A session that starts in a subfolder.** A client can miss the root
-  settings when launched below the Git root. Test the exact version and folder.
-  A fallback inside a hook command only works once the client calls it.
-  In Codex, check project trust for the actual root and review the hook
-  separately. In Claude Code, an untrusted workspace can skip project settings.
-- **The command in the entry.** It starts `python3` through the program's own
-  shell. That was tried with all three programs on Linux, and on no other system. A
-  Windows computer does not always have Python under the name `python3`, and
-  then the hook fails as described above.
-- **Paths outside the repo.** They are let through. Claude Code keeps a scratch
-  folder outside the repo, and refusing it would stop ordinary work.
-- **Calls the hook cannot read.** A call that names no path the script can
-  read, and input that is not JSON, are let through in silence.
-- **Its own files.** The hook does not protect its own script and entry unless
-  you say so. Add `.claude/hooks/` and `.claude/settings.json`, or the same for
-  the other programs, to `agents.keep_out`.
+- A client might skip a hook because of trust, configuration, launch folder, version, a timeout or the type of tool. A hook cannot control a request it never receives.
+- Arbiter allows up to 120 seconds for verification. The local script has a 135-second watchdog on supported POSIX hosts. The client entry requests 150 seconds. A client can impose its own limits or ignore an error. Test the actual client.
+- A remote worker cannot ordinarily reach the local listener. Keep privileged work on a trusted host and restrict credentials separately.
+- A program with direct write rights can change files without a hook. A different hook could modify input later. Check the actual result and protect important branches at the host.
 
-Keep branch protection, review and CI in place. The hook is one guard, at the
-agent's tools. It does not replace the others.
+**Historical scope.** Earlier Linux trials of Claude Code 2.1.358, Codex CLI 0.179.0 and Gemini CLI 0.72.1 exercised the older filters. They do not establish end-to-end enforcement of these approval gateways.
 
 ## Where the formats come from
 

@@ -1,19 +1,22 @@
+import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from repofiles import gateway
+from repofiles import agent_request, approval_hook, gateway, profile
 from repofiles.apply import COPILOT_CONFIG, COPILOT_SCRIPT, Setup, agents_text, copilot_files
 from repofiles.check import check
 from repofiles.profile import Profile, pack, unpack
 from repofiles.repo import Repo
 from repofiles.schema import Mistake
 
-PROFILE = """[agents]
+PROFILE = """arbiter = { method = "webauthn" }
+[agents]
 keep_out = [".github/workflows/", "LICENSE", "*.lock"]
 after_edit = ["python-syntax", "trailing-whitespace"]
 
@@ -22,8 +25,9 @@ write = true
 deny_tools = ["bash", "apply_patch"]
 """
 
-# The same settings as version 0.2.0 wrote them.
-OLD_PROFILE = """[agents]
+# The old Copilot keys, now alongside the mandatory approval method.
+OLD_PROFILE = """arbiter = { method = "webauthn" }
+[agents]
 keep_out = [".github/workflows/", "LICENSE", "*.lock"]
 
 [copilot]
@@ -45,18 +49,37 @@ def installed(put, profile_of):
     return repo, p
 
 
-def run_hook(root: Path, phase: str, tool: str, args: object, cwd: Path | None = None) -> dict:
+def run_hook(root: Path, phase: str, tool: str, args: object, cwd: Path | None = None, *, can_ask: bool = False) -> dict:
     config = json.loads((root / COPILOT_CONFIG).read_text("utf-8"))
     assert config["version"] == 1
     hook = config["hooks"][f"{phase}ToolUse"][0]
     assert hook["type"] == "command"
-    assert hook["bash"] == f"python3 -I {COPILOT_SCRIPT} {phase}"
+    assert hook["bash"] == f'root=$(git rev-parse --show-toplevel) && python3 -I "$root/{COPILOT_SCRIPT}" {phase} || exit 2'
     event = {"toolName": tool, "toolArgs": args, "cwd": str(cwd or root)}
+    repo, p = Repo(root), profile.load(["mine"])
+    profile.assign(repo.key, ["mine"])
     if phase == "post":
+        # Exercise the real feedback entry using the source checkout, including in an uninstalled test run.
         event["toolResult"] = {"resultType": "success", "textResultForLlm": ""}
-    result = subprocess.run([sys.executable, *hook["bash"].split()[1:]], cwd=root, env=os.environ | hook["env"], input=json.dumps(event), text=True, capture_output=True)
+        script = root / COPILOT_SCRIPT
+        stream = io.StringIO()
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(sys, "argv", [str(script), "post"])
+            patch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(event).encode())))
+            patch.setattr(sys, "stdout", stream)
+            with pytest.raises(SystemExit) as done:
+                runpy.run_path(str(script), run_name="__main__")
+        assert done.value.code == 0
+        return json.loads(stream.getvalue())
+    if can_ask:
+        assert agent_request.describe("copilot", event, repo, p)["files"]
+    else:
+        with pytest.raises(Mistake):
+            agent_request.describe("copilot", event, repo, p)
+    result = subprocess.run([sys.executable, "-I", COPILOT_SCRIPT, phase], cwd=root, input=json.dumps(event), text=True, capture_output=True)
     assert result.returncode == 0 and not result.stderr, result.stderr
-    return json.loads(result.stdout) if result.stdout else {}
+    assert json.loads(result.stdout) == {"permissionDecision": "deny", "permissionDecisionReason": approval_hook.WHY}
+    return json.loads(result.stdout)
 
 
 def copilot_state(p: Profile, repo: Repo) -> str | None:
@@ -68,7 +91,7 @@ def test_opt_in(put, profile_of):
     p = profile_of('[agents.hooks.copilot]\ndeny_tools = ["bash"]')
     assert not Setup(p, repo).steps()
     assert copilot_state(p, repo) is None
-    with pytest.raises(Mistake, match="before generating"):
+    with pytest.raises(Mistake, match="webauthn"):
         Setup(profile_of("[agents.hooks.copilot]\nwrite = true"), repo).steps()
 
 
@@ -92,15 +115,16 @@ def test_invalid_policy(profile_of, text, said):
 
 
 def test_one_list_for_instructions_and_hooks(profile_of, put, tmp_path):
-    p = profile_of('extends = ["agents"]\n[agents]\nkeep_out = ["private/"]\n[agents.hooks.copilot]\nwrite = true')
+    p = profile_of('extends = ["agents"]\narbiter = { method = "webauthn" }\n[agents]\nkeep_out = ["private/"]\n[agents.hooks.copilot]\nwrite = true')
     rules = agents_text(p)
     generated = copilot_files(p)
     config = json.loads(generated[COPILOT_CONFIG])["hooks"]
     assert list(config) == ["preToolUse"]
-    policy = json.loads(config["preToolUse"][0]["env"]["REPOFILES_COPILOT"])
-    assert policy["protected"] == p.get("agents.keep_out")
+    assert "env" not in config["preToolUse"][0]  # The installed hook reads the assigned, pinned profile.
+    assert p.fingerprint in generated[COPILOT_SCRIPT]
     for path in ("LICENSE", "private/"):
-        assert f"- `{path}`" in rules and path in policy["protected"]
+        assert f"- `{path}`" in rules and path in p.get("agents.keep_out")
+        assert path not in generated[COPILOT_CONFIG]
     saved = tmp_path / "pack.json"
     saved.write_text(pack(p))
     assert copilot_files(unpack(saved)) == generated
@@ -116,15 +140,20 @@ def test_old_preview_key_gives_migration_advice(profile_of):
 
 
 def test_the_old_copilot_table_means_the_same(profile_of, tmp_path):
-    """Version 0.2.0 kept these settings under [copilot]. The same settings must give the same two files, byte for byte."""
+    """The old table still resolves, but each script is pinned to its own profile."""
     new, old = profile_of(PROFILE, "new"), profile_of(OLD_PROFILE, "old")
-    assert copilot_files(new) and copilot_files(old) == copilot_files(new)
+    assert copilot_files(old)[COPILOT_CONFIG] == copilot_files(new)[COPILOT_CONFIG]
+    assert old.fingerprint != new.fingerprint
+    for p in (old, new):
+        assert copilot_files(p)[COPILOT_SCRIPT] == gateway.guarded("copilot", p.fingerprint)
     assert old.settings == new.settings
     saved = tmp_path / "pack-from-0.2.0.json"  # a pack that 0.2.0 saved has the old names in it
     settings = {"agents.keep_out": [".github/workflows/", "LICENSE", "*.lock"], "copilot.generate_hooks": True, "copilot.deny": ["bash", "apply_patch"]}
     settings["copilot.after_edit"] = ["python-syntax", "trailing-whitespace"]
     saved.write_text(json.dumps({"repofiles_pack": 1, "profiles": ["old"], "fingerprint": "0", "settings": settings}))
-    assert copilot_files(unpack(saved)) == copilot_files(new)
+    assert unpack(saved).get("agents.hooks") == new.get("agents.hooks")
+    with pytest.raises(Mistake, match="webauthn"):
+        copilot_files(unpack(saved))
 
 
 @pytest.mark.parametrize(
@@ -171,10 +200,12 @@ def test_check_and_refresh(installed, profile_of, tmp_path):
     saved = tmp_path / "pack.json"
     saved.write_text(pack(p))
     assert copilot_state(unpack(saved), repo) == "ok"
-    new = profile_of('[agents.hooks.copilot]\nwrite = true\ndeny_tools = ["bash"]')
+    new = profile_of('arbiter = { method = "webauthn" }\n[agents.hooks.copilot]\nwrite = true\ndeny_tools = ["bash"]')
     assert copilot_state(new, repo) == "fail"
-    (update,) = Setup(new, repo).steps()
-    update.do()
+    changes = Setup(new, repo).steps()
+    assert [step.said for step in changes] == [f"Update {COPILOT_SCRIPT}", f"Update {COPILOT_CONFIG}"]
+    for update in changes:
+        update.do()
     assert list(json.loads((repo.root / COPILOT_CONFIG).read_text())["hooks"]) == ["preToolUse"]
     assert copilot_state(new, repo) == "ok"
     disabled = profile_of("[agents.hooks.copilot]\nwrite = false")
@@ -223,8 +254,8 @@ def test_pre_tool_use(installed):
         result = run_hook(root, "pre", tool, args)
         assert result["permissionDecision"] == "deny" and result["permissionDecisionReason"]
     assert run_hook(root, "pre", "edit", {"path": "build.yml"}, root / ".github/workflows")["permissionDecision"] == "deny"
-    assert not run_hook(root, "pre", "view", {"path": "LICENSE"})
-    assert not run_hook(root, "pre", "edit", {"path": "src/main.py"})
+    assert run_hook(root, "pre", "view", {"path": "LICENSE"})["permissionDecision"] == "deny"
+    assert run_hook(root, "pre", "edit", {"path": "src/main.py"}, can_ask=True)["permissionDecision"] == "deny"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows symlinks may require additional privileges")
@@ -266,7 +297,7 @@ def patch(body: str) -> str:
 def test_patch_encodings(patch_repo):
     body = patch("*** Update File: demo.py\n@@\n-COUNT = 1\n+COUNT = 2\n+*** Delete File: LICENSE")
     for args in [body, json.dumps(body), {"input": body}, {"patch": body}, json.dumps({"patchText": body}), {"patch_text": body}]:
-        assert not run_hook(patch_repo, "pre", "apply_patch", args)
+        assert run_hook(patch_repo, "pre", "apply_patch", args, can_ask=True)["permissionDecision"] == "deny"
     assert run_hook(patch_repo, "pre", "view", {"path": "demo.py"})["permissionDecision"] == "deny"
 
 
@@ -283,7 +314,7 @@ def test_patch_encodings(patch_repo):
 )
 def test_protected_patch_target(patch_repo, body):
     result = run_hook(patch_repo, "pre", "apply_patch", {"input": patch(body)})
-    assert result == {"permissionDecision": "deny", "permissionDecisionReason": "This path is protected by the repository profile."}
+    assert result == {"permissionDecision": "deny", "permissionDecisionReason": approval_hook.WHY}
 
 
 def test_unverifiable_patch(patch_repo):
@@ -300,7 +331,7 @@ def test_unverifiable_patch(patch_repo):
         patch("*** Add File: x\n" * 65),
     ]:
         result = run_hook(patch_repo, "pre", "apply_patch", args)
-        assert result["permissionDecision"] == "deny" and "Cannot verify" in result["permissionDecisionReason"]
+        assert result["permissionDecision"] == "deny" and result["permissionDecisionReason"] == approval_hook.WHY
         assert not run_hook(patch_repo, "post", "apply_patch", args)
 
 
@@ -321,41 +352,42 @@ def test_patch_symlink(patch_repo):
 
 def test_directory_globs_and_case(put, profile_of):
     repo = put({"LICENSE": "fixture\n"})
-    p = profile_of('[agents]\nkeep_out = ["LICENSE", ".github/workflows/", "build*/", "vendor/*/"]\n[agents.hooks.copilot]\nwrite = true')
+    p = profile_of('arbiter = { method = "webauthn" }\n[agents]\nkeep_out = ["LICENSE", ".github/workflows/", "build*/", "vendor/*/"]\n[agents.hooks.copilot]\nwrite = true')
     for step in Setup(p, repo).steps():
         step.do()
     for path in ["license", ".GitHub/Workflows/ci.yml", "src/Build-cache/main.py", "vendor/pkg/main.py"]:
         assert run_hook(repo.root, "pre", "edit", {"path": path})["permissionDecision"] == "deny"
         assert run_hook(repo.root, "pre", "apply_patch", patch(f"*** Delete File: {path}"))["permissionDecision"] == "deny"
     for path in ["src/rebuild-cache/main.py", "myvendor/pkg/main.py", "LICENSE.txt"]:
-        assert not run_hook(repo.root, "pre", "edit", {"path": path})
+        assert run_hook(repo.root, "pre", "edit", {"path": path}, can_ask=True)["permissionDecision"] == "deny"
 
 
 def test_one_letter_wildcard_keeps_its_width(put, profile_of):
     """Folding ß gives ss. A `?` must still fit the one letter that is in the name."""
     repo = put({"README.md": "# Project\n"})
     # The profile is written with a TOML escape, so that this test does not depend on the encoding a computer writes files in.
-    p = profile_of('[agents]\nkeep_out = ["?.lock", "stra\\u00dfe.md"]\n[agents.hooks.copilot]\nwrite = true')
+    p = profile_of('arbiter = { method = "webauthn" }\n[agents]\nkeep_out = ["?.lock", "stra\\u00dfe.md"]\n[agents.hooks.copilot]\nwrite = true')
     for step in Setup(p, repo).steps():
         step.do()
     for path in ["ß.lock", "İ.lock", "x.lock", "X.LOCK", "STRASSE.md", "Straße.md"]:
         assert run_hook(repo.root, "pre", "edit", {"path": path})["permissionDecision"] == "deny"
         assert run_hook(repo.root, "pre", "apply_patch", patch(f"*** Delete File: {path}"))["permissionDecision"] == "deny"
     for path in ["ss.lock", "xy.lock", "strasse.txt"]:
-        assert not run_hook(repo.root, "pre", "edit", {"path": path})
+        assert run_hook(repo.root, "pre", "edit", {"path": path}, can_ask=True)["permissionDecision"] == "deny"
 
 
 def test_hook_script_is_plain_ascii():
-    """The script is copied into other repos and compared there. Plain ASCII reads the same in every encoding."""
-    assert (Path(__file__).parent.parent / "src" / "repofiles" / "copilot_hook.py").read_bytes().isascii()
+    """Check both Copilot feedback and the actual gateway script on every platform."""
+    for name in ("copilot_hook.py", "approval_hook.py"):
+        assert (Path(__file__).parent.parent / "src" / "repofiles" / name).read_bytes().isascii()
 
 
 def test_view_is_not_an_edit(installed, profile_of):
     repo, _ = installed
     (repo.root / "LICENSE").write_bytes(b"fixture  \n")
     args = json.dumps({"command": "view", "path": "LICENSE"})
-    for phase in ["pre", "post"]:
-        assert not run_hook(repo.root, phase, "str_replace_editor", args)
+    assert run_hook(repo.root, "pre", "str_replace_editor", args)["permissionDecision"] == "deny"
+    assert not run_hook(repo.root, "post", "str_replace_editor", args)
     assert run_hook(repo.root, "pre", "str_replace_editor", {"path": "LICENSE", "command": "replace"})["permissionDecision"] == "deny"
     p = profile_of(PROFILE.replace('"bash"', '"str_replace_editor"'))
     for step in Setup(p, repo).steps():
@@ -371,7 +403,7 @@ def test_invalid_hooks_are_a_check_result(put, profile_of, capsys):
     assert main(["check", "--repo", str(repo.root), "--profile", "mine", "--json"]) == 1
     results = {r["name"]: r for r in json.loads(capsys.readouterr().out)}
     assert results["agents.hooks.copilot"]["state"] == "fail"
-    assert "agents.keep_out" in results["agents.hooks.copilot"]["said"]
+    assert "webauthn" in results["agents.hooks.copilot"]["said"]
     assert results["ci.workflows"]["state"] == "fail"
 
 

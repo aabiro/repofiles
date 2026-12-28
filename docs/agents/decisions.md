@@ -5,8 +5,8 @@ Newest first.
 ## 2026-12-28. Keep integrations optional
 
 - The base CLI needs no agent. The shared starter offers `AGENTS.md`. A client pointer or gateway needs its own explicit setting. Preserve existing files during upgrades.
-- A gateway cannot establish who submitted a call. [Arbiter](../arbiter.md) requires a verified one-use response for eligible operations. A model or MCP dialogue cannot approve by itself.
-- Keep WebAuthn as an optional extra. Use the same refusal and approval cases for each adapter. Verify client discovery and enforcement separately.
+- Gateways start off. Enabling even one client requires [Arbiter](../arbiter.md) and a fresh verified response for every eligible operation. A request cannot identify its author. A model, MCP dialogue or timeout cannot supply consent. Keep local Git hooks and the base CLI available without any agent.
+- Check the effective assignment after inheritance and old key conversion. Read older profiles and packs for diagnosis. Never install an approval-free gateway. Test the same outcomes for each client, then verify discovery and enforcement separately.
 
 ## 2026-12-26: Settings live outside the repo
 

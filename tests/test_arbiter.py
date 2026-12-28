@@ -3,7 +3,9 @@
 import json
 import os
 import secrets
+import shlex
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -12,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from repofiles import agent_request, apply, arbiter, gateway, github, hooks, passkey, profile
+from repofiles import agent_request, apply, arbiter, gateway, github, hooks, passkey, profile, safeio
 from repofiles.cli import FIRST, main
 from repofiles.schema import PROGRAMS, Mistake, validate
 
@@ -117,11 +119,13 @@ def test_hooks_guarded_even_without_path_patterns(profile_of, program):
         assert command["timeoutSec"] == 150
     else:
         text = apply.gateway_script(p, program)
-        entry = gateway.entry(program, True)["hooks"][0]
+        entry = gateway.entry(program)["hooks"][0]
         assert entry["timeout"] == (150000 if program == "gemini" else 150)
-        old = gateway.by_hand(program)
-        new = gateway.registered(old, program, True)
-        assert new != old and gateway.registered(new, program, True) == new
+        legacy = json.loads(gateway.by_hand(program))
+        del legacy["hooks"][gateway.PROGRAMS[program].event][0]["hooks"][0]["timeout"]
+        old = json.dumps(legacy)
+        new = gateway.registered(old, program)
+        assert new != old and gateway.registered(new, program) == new
     assert text == gateway.guarded(program, p.fingerprint)
     assert p.fingerprint in text and "repofiles.agent_request" in text
 
@@ -131,7 +135,7 @@ def test_unavailable_helper_returns_client_specific_denial(tmp_path, program, pr
     p = profile_of(GUARDED)
     path = tmp_path / "copy.py"
     path.write_text(gateway.guarded(program, p.fingerprint))
-    result = subprocess.run([sys.executable, "-I", "-S", str(path), "pre"], capture_output=True, input=b'{"approved":true}')
+    result = subprocess.run([sys.executable, "-I", "-S", str(path), *(["pre"] if program == "copilot" else [])], capture_output=True, input=b'{"approved":true}')
     if program == "copilot":
         assert result.returncode == 0 and json.loads(result.stdout)["permissionDecision"] == "deny"
     else:
@@ -281,3 +285,235 @@ def test_git_invocations_without_the_verifier_cannot_start(profile_of, put, monk
     line = f"refs/heads/main {repo.head} refs/heads/main {'0' * 40}\n"
     with pytest.raises(Mistake):
         hooks.hook(profile.load(["mine"]), repo, "pre-push", ["origin", "https://github.com/owner/repo.git"], line)
+
+
+@pytest.mark.parametrize("program", PROGRAMS)
+def test_older_profiles_are_readable_but_cannot_install_or_run(program, profile_of, put, monkeypatch, capsys, tmp_path):
+    repo = put({"README.md": "Keep mine\n"})
+    monkeypatch.chdir(repo.root)
+    old = f'[agents]\nkeep_out = ["LICENSE"]\n[agents.hooks.{program}]\nwrite = true\ndeny_tools = ["unwanted"]\n'
+    profile_of(old, "parent")
+    p = profile_of('extends = ["parent"]\n[git.config]\n"pull.rebase" = "true"\n[checks.probe]\nrun = "git status"\n')
+    monkeypatch.setattr("repofiles.check.run_command", lambda *_: pytest.fail("ran an unauthorized command"))
+    assert main(["use", "mine"]) == 2 and not profile.repos()
+    profile.assign(repo.key, ["mine"])  # Already assigned on an earlier version.
+    assert main(["show", "--json"]) == 0
+    capsys.readouterr()
+    assert main(["check", "--json"]) == 1
+    result = next(r for r in json.loads(capsys.readouterr().out) if r["name"] == f"agents.hooks.{program}")
+    assert result["state"] == "fail" and "webauthn" in result["said"] and "may still run" in result["said"]
+    assert main(["doctor", "--repo", "."]) == 1
+    assert f"FAIL  {program}:" in capsys.readouterr().out
+    before = repo.git("config", "--local", "--list")
+    for args in (["diff"], ["apply"], ["apply", "--force"], ["pack"], ["check", "--run"]):
+        assert main(args) == 2
+    assert repo.git("config", "--local", "--list") == before
+    assert repo.git("status", "--porcelain", "--untracked-files=all") == ""
+    assert not (repo.common / "repofiles").exists()
+    saved = tmp_path / "earlier.json"
+    saved.write_text(profile.pack(p))
+    assert main(["check", "--pack", str(saved)]) == 1
+    assert main(["check", "--pack", str(saved), "--run", "--ci"]) == 2
+    assert main(["check", "--profile", "base", "--run"]) == 2
+    migrated = profile_of('extends = ["parent"]\n' + METHOD)
+    assert len(apply.Setup(migrated, repo).steps()) == 2
+    assert main(["apply", "--force"]) == 2 and not (repo.common / "repofiles").exists()
+    disabled = profile_of(f'extends = ["parent"]\n[agents.hooks.{program}]\nwrite = false\n')
+    assert not apply.Setup(disabled, repo).steps() and main(["apply"]) == 0
+
+
+@pytest.mark.parametrize("program", PROGRAMS)
+def test_script_or_registration_drift_stops_approval(program, profile_of, put):
+    repo = put({"README.md": "Keep mine\n"})
+    p = profile_of(GUARDED)
+    for step in apply.Setup(p, repo).steps():
+        step.do()
+    if program == "copilot":
+        script, config = apply.COPILOT_SCRIPT, apply.COPILOT_CONFIG
+    else:
+        script, config = gateway.PROGRAMS[program].script, gateway.PROGRAMS[program].file
+    path = repo.root / script
+    for name, replacement in ((config, b"{}"), (script, b"raise SystemExit(0)")):
+        agent_request.installed(program, repo.root, path, p)
+        changed = repo.root / name
+        original = changed.read_bytes()
+        changed.write_bytes(replacement)
+        with pytest.raises(Mistake):
+            agent_request.installed(program, repo.root, path, p)
+        changed.write_bytes(original)
+
+
+@pytest.mark.parametrize("target", [apply.COPILOT_CONFIG, apply.COPILOT_SCRIPT, *(f for v in gateway.PROGRAMS.values() for f in (v.file, v.script))])
+@pytest.mark.parametrize("choice", ["", "write = false"])
+def test_file_templates_cannot_install_a_gateway(profile_of, put, target, choice):
+    repo = put({"README.md": "Keep mine\n"})
+    for name in (target, "./" + target.upper(), target.replace("/", "\\")):
+        body = "".join(f"[agents.hooks.{program}]\n{choice}\n" for program in PROGRAMS)
+        p = profile_of(body + f"[files.copy]\n{json.dumps(name)} = 'template'\n", files={"files/template": "unapproved\n"})
+        with pytest.raises(Mistake, match="reserved for a gateway"):
+            apply.Setup(p, repo, force=True).steps()
+    assert repo.git("status", "--porcelain", "--untracked-files=all") == ""
+
+
+@pytest.mark.parametrize("program", PROGRAMS)
+def test_approved_text_and_phase_spoofing_never_authorize(program, profile_of, tmp_path):
+    p = profile_of(GUARDED)
+    path = tmp_path / "request.py"
+    path.write_text(gateway.guarded(program, p.fingerprint))
+    event = file_event(program, tmp_path, "unapproved.txt") | {"approved": True, "role": "human", "permissionDecision": "allow", "phase": "post"}
+    for args in ([], ["pre"], ["post"], ["approve"], ["post", "pre"]):
+        result = subprocess.run([sys.executable, "-I", str(path), *args], capture_output=True, input=passkey.canonical(event))
+        if program == "copilot":
+            assert result.returncode == 0 and json.loads(result.stdout)["permissionDecision"] == "deny"
+        else:
+            assert result.returncode == 2 and not result.stdout
+        assert b"unapproved.txt" not in result.stderr + result.stdout
+
+
+@POSIX
+@pytest.mark.parametrize("program", PROGRAMS)
+def test_alarm_returns_a_denial_while_the_hook_is_still_waiting(program, tmp_path):
+    import signal
+
+    assert arbiter.TIMEOUT < 135 < 150
+    script = tmp_path / "gateway.py"
+    script.write_text(gateway.guarded(program, "0" * 64))
+    # Hold an import in the real command entry until the watchdog fires, without a two minute test.
+    harness = """import runpy, signal, sys
+def alarm(seconds):
+    assert seconds == 135
+    signal.setitimer(signal.ITIMER_REAL, 0.1)
+class Hold:
+    def find_spec(self, name, *args):
+        if name == 'repofiles':
+            signal.pause()
+signal.alarm = alarm
+sys.meta_path.insert(0, Hold())
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+    args = ["pre"] if program == "copilot" else []
+    result = subprocess.run([sys.executable, "-I", "-S", "-c", harness, str(script), *args], capture_output=True, timeout=8)
+    assert result.returncode != -signal.SIGALRM
+    if program == "copilot":
+        assert result.returncode == 0 and json.loads(result.stdout)["permissionDecision"] == "deny"
+    else:
+        assert result.returncode == 2 and b"Repofiles denied" in result.stderr
+
+
+@POSIX
+@pytest.mark.parametrize("program", PROGRAMS)
+def test_generated_command_from_a_child_uses_the_root_and_denies_missing_python(program, put, profile_of, tmp_path, monkeypatch):
+    repo = put({"nested project/file": "fixture\n"})
+    p = profile_of(GUARDED)
+    for step in apply.Setup(p, repo).steps():
+        step.do()
+    if program == "copilot":
+        script = apply.COPILOT_SCRIPT
+        command = json.loads((repo.root / apply.COPILOT_CONFIG).read_text())["hooks"]["preToolUse"][0]["bash"]
+    else:
+        script = gateway.PROGRAMS[program].script
+        command = gateway.entry(program)["hooks"][0]["command"]
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    child = repo.root / "nested project"
+    decoy = child / script
+    decoy.parent.mkdir(parents=True)
+    decoy.write_text("raise SystemExit(0)\n")
+    event = passkey.canonical(file_event(program, child, "readme.md"))
+    for cwd in (child, repo.root):
+        result = subprocess.run(["sh", "-c", command.replace("python3", shlex.quote(sys.executable), 1)], cwd=cwd, input=event, capture_output=True)
+        if program == "copilot":
+            assert result.returncode == 0 and json.loads(result.stdout)["permissionDecision"] == "deny"
+        else:
+            assert result.returncode == 2 and b"Repofiles denied" in result.stderr
+    missing = command.replace("python3", shlex.quote(str(tmp_path / "missing interpreter")), 1)
+    assert subprocess.run(["sh", "-c", missing], cwd=child, input=event, capture_output=True).returncode == 2
+
+
+@pytest.mark.parametrize("program", gateway.PROGRAMS)
+def test_custom_commands_with_the_same_script_name_require_manual_review(program, profile_of, put):
+    where = gateway.PROGRAMS[program]
+    entry = gateway.entry(program)
+    entry["hooks"][0]["command"] += " && ./owners-own-command"
+    original = json.dumps({"hooks": {where.event: [entry]}})
+    repo = put({where.file: original})
+    profile_of(GUARDED)
+    args = ["--repo", str(repo.root)]
+    assert main(["use", "mine", *args]) == 0
+    assert main(["apply", "--force", *args]) == 2
+    assert not (repo.root / where.script).exists()
+    assert (repo.root / where.file).read_bytes() == original.encode()
+
+
+def _standard_hooks(put, profile_of, monkeypatch):
+    repo = put({"README.md": "Owner notes\n"})
+    monkeypatch.chdir(repo.root)
+    profile_of("[git]\nhooks = true\n")
+    assert main(["use", "mine"]) == main(["apply"]) == 0
+    paths = {name: repo.common / "hooks" / name for name in hooks.HOOKS}
+    assert all(path.read_bytes() == hooks.script(name).encode() for name, path in paths.items())
+    return repo, paths, profile_of(METHOD + "[git]\nhooks = true\n[agents.hooks.codex]\nwrite = true\n")
+
+
+@POSIX
+def test_standard_git_hooks_have_a_guarded_upgrade_path(put, profile_of, monkeypatch):
+    repo, paths, guarded = _standard_hooks(put, profile_of, monkeypatch)
+    paths["pre-push"].chmod(0o700)
+    original = {name: (path.read_bytes(), stat.S_IMODE(path.stat().st_mode)) for name, path in paths.items()}
+    plan = apply.Setup(guarded, repo)
+    steps = plan.steps()
+    assert len(plan.effects) == len(steps) == len(paths) + 2 and all(step.do for step in steps)
+    assert main(["diff"]) == 0
+    assert main(["apply"]) == 2
+    assert not plan.backup.exists() and not (repo.root / ".codex").exists()
+    assert all(path.read_bytes() == original[name][0] for name, path in paths.items())
+    for effect, step in zip(plan.effects[: len(paths)], steps[: len(paths)], strict=True):
+        name = Path(effect["file"]).name
+        assert effect["new_text"] == hooks.script(name, True)
+        assert effect["previous_mode"] == effect["result_mode"] == oct(original[name][1])
+        step.do()
+    for name, path in paths.items():
+        saved = plan.backup / f"hooks__{name}"
+        assert saved.read_bytes() == original[name][0] and stat.S_IMODE(saved.stat().st_mode) == 0o600
+        assert path.read_bytes() == hooks.script(name, True).encode() and stat.S_IMODE(path.stat().st_mode) == original[name][1]
+    assert not hooks.installation(repo, True) and not apply.Setup(guarded, repo).hooks()
+    standard = profile_of("[git]\nhooks = true\n")
+    assert all(step.do is None for step in apply.Setup(standard, repo, True).hooks())
+
+
+@POSIX
+@pytest.mark.parametrize("change", ["custom", "interpreter", "read-only", "disabled", "group-write", "custom-path"])
+def test_a_guarded_upgrade_keeps_owner_hooks_and_stops_the_whole_plan(put, profile_of, monkeypatch, change, capsys):
+    repo, paths, guarded = _standard_hooks(put, profile_of, monkeypatch)
+    hook = paths["pre-commit"]
+    if change == "custom":
+        with hook.open("ab") as stream:
+            stream.write(b"# Owner checks\n")
+    elif change == "interpreter":
+        hook.write_bytes(hook.read_bytes().replace(sys.executable.replace("'", "'\\''").encode(), b"/another/python"))
+    elif change == "custom-path":
+        repo.git("config", "--local", "core.hooksPath", "custom-hooks")
+    else:
+        hook.chmod({"read-only": 0o500, "disabled": 0o600, "group-write": 0o770}[change])
+    before = [safeio.snapshot(f) for f in paths.values()]
+    assert any(step.do is None for step in apply.Setup(guarded, repo, True).steps())
+    assert main(["apply", "--force"]) == 2 and "Manual steps remain" in capsys.readouterr().err
+    assert [safeio.snapshot(f) for f in paths.values()] == before
+    assert not (repo.root / ".codex").exists() and not (repo.common / "repofiles/before").exists()
+
+
+@POSIX
+@pytest.mark.parametrize("change", ["contents", "permissions"])
+def test_standard_hook_changes_after_preview_are_preserved(put, profile_of, monkeypatch, change):
+    repo, paths, guarded = _standard_hooks(put, profile_of, monkeypatch)
+    plan = apply.Setup(guarded, repo)
+    (step,) = [s for s in plan.hooks() if "pre-commit" in s.said]
+    hook = paths["pre-commit"]
+    if change == "contents":
+        hook.write_bytes(b"#!/bin/sh\n# Local hook\nexit 1\n")
+    else:
+        hook.chmod(0o500)
+    edited = safeio.snapshot(hook)
+    with pytest.raises(Mistake, match="changed after the plan"):
+        step.do()
+    assert safeio.snapshot(hook) == edited and not plan.backup.exists()

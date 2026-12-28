@@ -11,13 +11,13 @@ import textwrap
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
-from repofiles import gateway, safeio
+from repofiles import gateway, passkey, safeio
 from repofiles.hooks import HOOKS, script
 from repofiles.profile import Profile
 from repofiles.repo import Repo
-from repofiles.schema import Mistake
+from repofiles.schema import PROGRAMS, Mistake
 
 START = "<!-- repofiles:start. Change these rules in your profile, not here. -->"
 END = "<!-- repofiles:end -->"
@@ -98,35 +98,43 @@ def copilot_left(root: Path) -> list[str]:
     return [name for name in (COPILOT_CONFIG, COPILOT_SCRIPT) if (root / name).exists()]
 
 
+def require_arbiter(p: Profile, program: str | None = None) -> None:
+    """Inspect the effective profile, after old names, parents and overrides have been resolved."""
+    for name in (program,) if program else PROGRAMS:
+        if hook_for(p, name).get("write") is True and p.get("arbiter") != passkey.METHOD:
+            raise Mistake(
+                f'agents.hooks.{name}: write = true requires [arbiter] with method = "webauthn". '
+                "An earlier gateway may still run without approval. Pause the client, enroll, review the diff and apply again"
+            )
+
+
+def reserved_copy(name: str) -> bool:
+    """A starter file cannot install a gateway outside its checked setup path."""
+    target = PureWindowsPath(name).as_posix().casefold()
+    return target in {COPILOT_CONFIG, COPILOT_SCRIPT} or any(target in (item.file, item.script) for item in gateway.PROGRAMS.values())
+
+
 def copilot_files(p: Profile) -> dict[str, str]:
-    hook = hook_for(p, "copilot")
-    if not hook.get("write"):
+    if not hook_for(p, "copilot").get("write"):
         return {}
-    protected = keep_out(p, "Copilot")
-    policy = {"protected": protected, "deny": hook.get("deny_tools", []), "after_edit": p.get("agents.after_edit", [])}
-    env = {"REPOFILES_COPILOT": json.dumps(policy, sort_keys=True)}
-    hooks = {}
-    verified = bool(p.get("arbiter"))
-    if verified or policy["deny"] or policy["protected"]:
-        hooks["preToolUse"] = [{"type": "command", "bash": f"python3 -I {COPILOT_SCRIPT} pre", "timeoutSec": 150 if verified else 10, "env": env}]
-    if policy["after_edit"]:
-        hooks["postToolUse"] = [{"type": "command", "bash": f"python3 -I {COPILOT_SCRIPT} post", "timeoutSec": 10, "env": env}]
-    if not hooks:
-        raise Mistake("Set agents.keep_out, agents.after_edit or deny_tools under [agents.hooks.copilot] before generating hooks")
+    keep_out(p, "Copilot")
+    require_arbiter(p, "copilot")
+    hooks = {"preToolUse": [{"type": "command", "bash": gateway.command(COPILOT_SCRIPT, phase="pre"), "timeoutSec": 150}]}
+    if p.get("agents.after_edit"):
+        hooks["postToolUse"] = [{"type": "command", "bash": gateway.command(COPILOT_SCRIPT, phase="post"), "timeoutSec": 10}]
     return {
-        COPILOT_SCRIPT: gateway.guarded("copilot", p.fingerprint) if verified else Path(__file__).with_name("copilot_hook.py").read_text("utf-8"),
+        COPILOT_SCRIPT: gateway.guarded("copilot", p.fingerprint),
         COPILOT_CONFIG: json.dumps({"version": 1, "hooks": hooks}, indent=2) + "\n",
     }
 
 
 def gateway_script(p: Profile, name: str) -> str:
-    """The script of the repofiles gateway for one program, with the profile's rules in it."""
-    protected, denied = keep_out(p, gateway.PROGRAMS[name].title), hook_for(p, name).get("deny_tools", [])
-    if p.get("arbiter"):
-        return gateway.guarded(name, p.fingerprint)
-    if not protected and not denied:
-        raise Mistake(f"Set agents.keep_out, or deny_tools under [agents.hooks.{name}], before writing its hook")
-    return gateway.script(name, protected, denied)
+    """Only generate a gateway for an enabled client with verified approval."""
+    if hook_for(p, name).get("write") is not True:
+        raise Mistake(f"agents.hooks.{name} is not enabled")
+    keep_out(p, gateway.PROGRAMS[name].title)
+    require_arbiter(p, name)
+    return gateway.guarded(name, p.fingerprint)
 
 
 class Setup:
@@ -195,6 +203,8 @@ class Setup:
     def copies(self) -> list[Step]:
         out = []
         for name, source in self.p.get("files.copy", {}).items():
+            if reserved_copy(name):
+                raise Mistake(f"{name} is reserved for a gateway. Take it out of files.copy and configure agents.hooks")
             if (self.p.get("agents.write") and name == "AGENTS.md") or (self.p.get("agents.claude") and name == "CLAUDE.md"):
                 raise Mistake(f"{name} cannot be both a copied file and a generated rules file")
             path, src = self.inside(name), self.p.find("files", source)
@@ -296,7 +306,7 @@ class Setup:
         now = path.read_text("utf-8", "replace")
         if now == text:
             return []
-        if self.wrote.get(name) == _sum(now) or gateway.unchanged(now):
+        if self.wrote.get(name) == _sum(now) or gateway.unchanged(now, name):
             return [Step(f"Update {name}", self.save(name, text))]
         if self.force:
             return [Step(f"Replace {name}, keeping yours in {self.backup}", self.save(name, text))]
@@ -308,9 +318,9 @@ class Setup:
         file, path = program.file, self.inside(program.file)
         try:
             now = gateway.read(path)
-            new = gateway.registered(now, name, bool(self.p.get("arbiter")))
+            new = gateway.registered(now, name)
         except Mistake as why:
-            return [Step(f"Left {file} alone: it {why}. To switch the gateway on, put this in it yourself:\n" + textwrap.indent(gateway.by_hand(name, bool(self.p.get("arbiter"))), "    ").rstrip())]
+            return [Step(f"Left {file} alone: it {why}. To switch the gateway on, put this in it yourself:\n" + textwrap.indent(gateway.by_hand(name), "    ").rstrip())]
         if new == now:
             return []
         if now is None:
@@ -331,24 +341,52 @@ class Setup:
                 out.append(Step(f"Set {key} = {value}", lambda k=key, v=value: self.repo.git("config", "--local", k, str(v)) and None))
         return out
 
+    def _upgrade_git_hook(self, name: str, text: str, before: tuple[bytes, int]) -> Step:
+        """Upgrade only an exact, unmodified standard hook from this Python installation."""
+        self.effects.append(file_effect(f"Git hooks/{name}", before, text, 0o755))
+
+        def upgrade() -> None:
+            path = safeio.local(self.repo.common, f"hooks/{name}")
+            if safeio.snapshot(path) != before:
+                raise Mistake(f"{name} changed after the plan was made. Left it alone")
+            self.aside(f"hooks/{name}", path)
+            _script(path, text, before)
+
+        return Step(f"Back up the standard {name} hook and require Arbiter", upgrade)
+
     def hooks(self) -> list[Step]:
         if not self.p.get("git.hooks"):
             return []
+        guarded = bool(self.p.get("arbiter"))
         if own := self.repo.git("config", "--get", "core.hooksPath", ok=(0, 1)).strip():
+            if guarded:
+                return [Step(f"Left core.hooksPath = {own} alone. Review the custom hooks before enabling Arbiter")]
             return [Step(f'Left the hooks alone: another tool keeps them in {own}. Add `repofiles hook <name> "$@"` there')]
         out = []
         for name in HOOKS:
-            path, text = safeio.local(self.repo.common, f"hooks/{name}"), script(name, bool(self.p.get("arbiter")))
-            if path.exists() and path.read_bytes() != text.encode():
+            path = safeio.local(self.repo.common, f"hooks/{name}")
+            before = safeio.snapshot(path)
+            text = script(name, guarded)
+            if guarded and before is not None:
+                content, mode = before
+                if content == text.encode() and os.access(path, os.X_OK):
+                    continue
+                if content != script(name).encode():
+                    out.append(Step(f"Left your {name} hook alone. Review its contents and executable permissions before enabling Arbiter"))
+                elif mode & 0o7022 or mode & 0o700 != 0o700 or not os.access(path, os.W_OK | os.X_OK):
+                    out.append(Step(f"Left the {name} hook alone. Review its permissions before enabling Arbiter"))
+                else:
+                    out.append(self._upgrade_git_hook(name, text, before))
+            elif before is not None and before[0] != text.encode():
                 out.append(Step(f'Left your {name} hook alone. Add this line to it: repofiles hook {name} "$@"'))
-            elif not path.exists() or not os.access(path, os.X_OK):
-                before = safeio.snapshot(path)
-                if self.p.get("arbiter"):
+            elif before is None or not os.access(path, os.X_OK):
+                if guarded:
                     self.effects.append(file_effect(f"Git hooks/{name}", before, text, 0o755))
                 out.append(Step(f"Install the {name} hook", lambda q=path, t=text, old=before: _script(q, t, old)))
         return out
 
     def steps(self) -> list[Step]:
+        require_arbiter(self.p)
         return self.config() + self.hooks() + self.copilot() + self.gateways() + self.copies() + self.agents()
 
 

@@ -1,46 +1,155 @@
 # repofiles
 
+[![GitHub release](https://img.shields.io/github/v/release/aabiro/repofiles?label=GitHub)](https://github.com/aabiro/repofiles/releases/latest)
 [![PyPI version](https://img.shields.io/pypi/v/repofiles)](https://pypi.org/project/repofiles/)
-[![Tests on main](https://img.shields.io/github/actions/workflow/status/aabiro/repofiles/ci.yml?branch=main&label=tests)](https://github.com/aabiro/repofiles/actions/workflows/ci.yml)
+[![Tests on main](https://img.shields.io/github/actions/workflow/status/aabiro/repofiles/ci.yml?branch=main&label=tests%20on%20main)](https://github.com/aabiro/repofiles/actions/workflows/ci.yml)
 [![Python 3.11 or later](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Faabiro%2Frepofiles%2Fmain%2Fpyproject.toml)](https://pypi.org/project/repofiles/)
 [![License: MIT](https://img.shields.io/github/license/aabiro/repofiles)](https://github.com/aabiro/repofiles/blob/main/LICENSE)
-[![Semantic Versioning 2.0.0](https://img.shields.io/badge/semver-2.0.0-blue)](https://semver.org)
+[![Semantic Versioning 2.0.0](https://img.shields.io/badge/SemVer%20spec-2.0.0-blue)](https://semver.org)
 
 ![repofiles: dotfiles, but for your repos](https://raw.githubusercontent.com/aabiro/repofiles/main/.github/assets/og.png)
 
-**Dotfiles set up your computer. Repofiles set up your repos, and tell your AI agents the rules.**
+**Repofiles is a settings harness for your Git repositories. It’s like dotfiles, but for your repos.**
 
-Set your Git preferences, commit rules, branch rules, code checks and GitHub settings once. Keep them in a private profile and reuse them across repositories. **Repofiles works without any coding agent.** You choose whether to write instructions, enable individual gateways or [require one-use passkey approval](docs/arbiter.md).
+Your **project** is what you’re building. A **repo** holds the files and Git history for all or part of that project. A **profile** is a reusable collection of Git settings, checks and instructions you choose.
+
+Say you’re building a website and a command-line tool. Each has its own repo. You want to keep `.env` out of commits in both. Put that rule in one profile and use it in both repos. You can reuse the profile in as many projects as you like, or give each repo its own settings.
+
+That same profile can give your [coding agents](#give-your-agents-the-same-instructions) a place to start. When you apply it, repofiles can put your test command, files to leave alone and decisions that need your permission in each repo’s `AGENTS.md`.
+
+**This guide covers repofiles 0.5.0.** The GitHub and PyPI badges show the latest public releases. Check `repofiles --version` before using these examples. If you’re reading a development branch before the tag exists, open the guides in the `docs/` folder of that checkout.
+
+## Set up your first repo
+
+**1. Create your settings once.** [Install repofiles](#install) with Git and Python 3.11 or later. If another tool uses `~/.repofiles`, [pick a separate settings folder](#make-it-yours) first.
+
+```bash
+repofiles init
+```
+
+**2. Add a rule.** Open `~/.repofiles/profiles/mine/profile.toml`, or the path printed by `init`. Add these two tables to the new profile to install local Git hooks and keep `.env` out of commits.
+
+```toml
+[git]
+hooks = true
+
+[files]
+forbidden = [".env"]
+```
+
+**3. Select the profile in your project’s Git repo.** Open the root of your first repo and preview what repofiles would change.
+
+```bash
+repofiles use mine
+repofiles diff
+```
+
+If the plan looks right, apply it and verify the setup in that clone.
+
+```bash
+repofiles apply
+repofiles doctor --repo .
+repofiles check
+```
+
+With the hooks installed and active, Git stops a normal commit if you’ve staged `.env` to add or update it. Existing hooks are left for you to integrate. If the file is already tracked, `check` reports it. Repofiles leaves your file and Git history alone.
+
+**For your second repo, repeat step 3.** You only need to write the rule once. To update the setup later, edit the profile and run `repofiles diff` and `repofiles apply` again in each clone.
+
+| Where | What goes there |
+|---|---|
+| `~/.repofiles/profiles/mine/profile.toml` | Your editable settings. `mine` is the name of the profile created by `repofiles init`. |
+| `~/.repofiles/repos.json` | The list of repos and the profiles you selected with `repofiles use`. Repofiles maintains it for you. |
+| `AGENTS.md` in a project’s repo | Your instructions for coding agents. [Try it with Codex](#give-your-agents-the-same-instructions). |
+| `.github/repofiles.json` in a project’s repo | An optional snapshot for CI. Run `repofiles pack` and inspect it before committing. |
+
+The base CLI works locally without a coding agent or GitHub Actions.
+
+[Write agent instructions](#give-your-agents-the-same-instructions) · [Profiles](#profiles) · [Agent gateways](#the-repofiles-gateway) · [Security](#security-and-human-approval)
+
+## Give your agents the same instructions
+
+**Write your instructions once. Take them to every repo.** Tell your agents which tests to run, what to leave alone and when to stop and ask you.
+
+Try it with [Codex](https://developers.openai.com/codex/guides/agents-md/). You can [sign in with ChatGPT](https://developers.openai.com/codex/auth/) to work on your local repo. Codex reads `AGENTS.md` directly. You can use these instructions with the gateway switched off.
+
+Put your instructions in `~/.repofiles/profiles/mine/agents/project.md`. Repofiles creates this blank page when you run `repofiles init`. Use your own words. For a Python project, you could start here.
+
+```markdown
+## How we work
+
+- Run `python -m pytest -q` before proposing a change.
+- Ask me before adding a dependency.
+- Tell me which tests passed, which failed and which you couldn’t run.
+```
+
+In `~/.repofiles/profiles/mine/profile.toml`, edit the **existing** `[agents]` table. Keep your other settings.
+
+```toml
+[agents]
+write = true
+rules = ["project"]
+keep_out = ["migrations/"]
+```
+
+In each repo using `mine`, run `repofiles diff`. If the plan is right, run `repofiles apply`. Open `AGENTS.md` at the repo root. You’ll see your instructions and **Ask before changing** with `migrations/` underneath.
+
+Repofiles maintains its own section and preserves the text you wrote outside it. To change the instructions across your repos, edit the source page in your profile. Preview and apply the update in each repo, then run `repofiles check`.
+
+**Already have an `MCP.md` guide?** Add `read_first = ["MCP.md"]` under `[agents]` in the profile. Repofiles links that page under **Read first** and reports a missing page when you run `repofiles check`. You supply the file. Use it to explain which tools your agents may call and when they should ask you first. A link points the agent to the guide. Put any rule you want in the initial instructions directly in your profile’s `project.md`. Keep secrets out of pages you share.
+
+**Check what reached Codex.** Start a fresh session in the project root. Ask, “Which instructions did you load, what test command should you run, and which paths need my permission?” Compare the answer with the file and watch the actual behavior. An `AGENTS.override.md` file takes precedence over `AGENTS.md` in the same directory. [See how to check the instructions locally](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/agents.md#check-which-instructions-codex-loads).
+
+Markdown gives the agent instructions. A [gateway](#the-repofiles-gateway) can refuse a tool call when the client sends it through and respects the result.
+
+## A note from [@aabiro](https://github.com/aabiro) for 0.5.0
+
+**I started repofiles because my coding agents weren’t listening.**
+
+“Run the tests. Ask before adding a dependency. Tell me what failed.” I kept typing the same things at the start of every session. I wanted to write them down once and have them there the next time I opened a project.
+
+I already had dotfiles for my machines. Why couldn’t I do that for my repos? That’s how repofiles started.
+
+What surprised me was how naturally security and testing came together in one profile. You can keep `.env` out of a commit, run your tests before a push and bring those checks into a pull request. You can take that setup with you to your next repo, too.
+
+**It’s like having a second set of eyes on your tests.** An agent can run tests as it works. GitHub Copilot’s cloud agent can do that in a temporary workspace on [GitHub Actions](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment). When you open a pull request, a separate workflow can run your tests again and check the change against your repo’s rules.
+
+On this project, the pull request checks caught a [file handling bug on Windows](https://github.com/aabiro/repofiles/actions/runs/52329466958) after the same tests passed on Linux and macOS. After the fix, [all six jobs passed](https://github.com/aabiro/repofiles/actions/runs/52331378403). You can also run the checks yourself. Repofiles works locally without an agent or a GitHub Actions runner.
+
+The gateway is where it clicked for me. Say you want an agent to leave your database migrations alone. Put `migrations/` on one list. Repofiles can put it under **Ask before changing** in `AGENTS.md` and use that same list to block a direct edit when the agent’s client runs the hook and honors the result.
+
+**[Arbiter](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/arbiter.md) is the next step.** My rule is simple. An agent can ask. You decide. Every gateway you enable in 0.5.0 requires fresh passkey approval for each eligible action. Saying yes once never gives the agent a standing yes.
+
+I hope repofiles earns a place in your toolkit. [Tell me what you’re building and what would help you next](https://github.com/aabiro/repofiles/issues/new?template=idea.yml). Found a bug? [Follow the steps in the bug report](https://github.com/aabiro/repofiles/issues/new?template=bug.yml). Please [report security issues privately](https://github.com/aabiro/repofiles/security/advisories/new).
+
+This is just the start. **Keep building.**
 
 ![A check finds a leaked key and missing setup, apply fixes the setup, and the next commit with a key in it is stopped](https://raw.githubusercontent.com/aabiro/repofiles/main/docs/demo.gif)
 
-**Optional integrations.** Share your instructions in `AGENTS.md`. A [gateway](#the-repofiles-gateway) can refuse recognized edits to protected paths when a client invokes it and honors the result. Enable Claude Code, Codex, Gemini CLI or GitHub Copilot individually. The base installation needs none of them.
-
 ## Install
 
-```bash
-uv tool install repofiles
-```
+Choose **one** method. The base CLI needs Git and Python 3.11 or later and has no third-party Python runtime dependencies. GitHub operations use `gh`.
 
-Or `pipx install repofiles`. The base tool needs Git and Python 3.11 or later. It has no third-party Python runtime dependencies. GitHub operations use `gh`. The optional `arbiter` extra adds WebAuthn verification for local Linux and macOS use.
+| If you want | Run |
+|---|---|
+| A standalone command with [uv](https://docs.astral.sh/uv/guides/tools/) | `uv tool install repofiles` |
+| A standalone command with [pipx](https://pipx.pypa.io/stable/) | `pipx install repofiles` |
+| An install in an [active virtual environment](https://packaging.python.org/en/latest/guides/installing-using-pip-and-virtual-environments/) with pip | `python -m pip install repofiles` |
 
-## Try it
+Run `repofiles --version` in the terminal you’ll use. A new install normally gets the latest available release from PyPI. An older installation can still be first on your path.
 
-In any repo. The first command changes nothing:
-
-```bash
-repofiles check --profile solo   # what's wrong with this repo?
-```
-
-For a blank setup, start with [Make it yours](#make-it-yours). To try the optional `solo` rules instead, use a disposable clone first.
+**Planning to use a gateway?** Start with a dedicated virtual environment on Linux or macOS. Once 0.5.0 is on PyPI, you can install the CLI and Arbiter together there. Use this in place of the base install above.
 
 ```bash
-repofiles use solo
-repofiles diff                   # what would change
-repofiles apply                  # Git settings, hooks, starter files, agent rules
+python -m pip install "repofiles[arbiter]==0.5.0"
+python3 -I -c "import repofiles, fido2; print(repofiles.__version__)"
 ```
 
-Read the plan before applying it. `apply` keeps existing user files when you turn off a gateway. It can add a block to your Markdown or an entry to existing JSON. Check the resulting Git diff, including new files. The tool keeps prior file contents under the Git common directory in `repofiles/before/`. `--force` permits some replacements. A plan can span several files and is not a transaction.
+Run the second command in the environment your client uses. It must print `0.5.0`. The generated hooks call `python3`. A standalone tool installed by uv or pipx can work in your terminal while the client’s Python cannot see those packages. Start the client from the activated environment and check again before trusting the hook.
+
+[Try one file in a disposable repo](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/arbiter.md#try-one-file-without-any-agent). [Read the upgrade steps](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/arbiter.md#upgrade-an-existing-gateway) before starting a client with an older gateway installed.
+
+To try a starter without changing the repo, run `repofiles check --profile solo`. Use a disposable clone to try applying a starter. Inspect the resulting Git diff, including new files. Prior managed contents go under `repofiles/before/` in the Git common directory. A plan can span several files and is not a transaction.
 
 ## Profiles
 
@@ -53,7 +162,7 @@ Read the plan before applying it. `apply` keeps existing user files when you tur
 | `strict` | Add it when a mistake would be serious |
 | `base`, `agents`, `ci`, `conventional` | The parts the others are made of |
 
-Put them together, language last: `repofiles use team python`.
+One repo can also use more than one profile. For example, `repofiles use team python` combines the team rules with the Python settings in the current repo. Use `repofiles show` to inspect the result before applying it.
 
 ## Make it yours
 
@@ -61,16 +170,13 @@ Start with `repofiles init` in a new settings directory. It creates `~/.repofile
 
 If another tool already manages `~/.repofiles`, pick a separate directory before initialization. In a POSIX shell, set `export REPOFILES_HOME="$HOME/.repofiles-cli"`. Use the same setting in your editor, shells and Git processes. Keep your own settings private. Nothing here syncs or backs them up automatically.
 
-1. Write your instructions in `profiles/mine/agents/project.md`.
-2. In `profiles/mine/profile.toml`, set `write = true` under `[agents]` if you want them in `AGENTS.md`. Each gateway has its own switch.
-3. In the repo, run `repofiles use mine` and `repofiles diff`. Inspect the plan, then run `repofiles apply` if it is right. Review and stage only the intended files.
-4. Run `repofiles check` and `repofiles doctor --repo .` in the Git root. The latter checks local files and warns if you selected a child folder for Claude Code. It cannot see which hooks an agent has actually approved or run.
+Follow the [setup steps](#set-up-your-first-repo) to select your profile in each repo. [Add your instructions](#give-your-agents-the-same-instructions) if you work with coding agents. Review and stage only what you intend to share. Run `repofiles doctor --repo .` from the Git root to check local files. Only the client can tell you which hooks it has approved or run.
 
-### Optional passkey approval
+### When you need Arbiter
 
-The `arbiter` name is reserved for an explicit choice in your TOML profile. The commented example in a new profile leaves it off. After trusted enrollment, use `[arbiter]` with `method = "webauthn"` to require a fresh decision for each supported operation. A refusal, timeout, missing listener or invalid response leaves that operation unapproved. There is no model or MCP fallback.
+You can use the base CLI without Arbiter. You can also use Arbiter without any coding agent. When you enable a gateway, the profile must select `[arbiter]` with `method = "webauthn"`. This setting also protects supported CLI operations in the same profile. The commented example in a new profile leaves it off.
 
-[Try one file, see the approval screens and read the limits](docs/arbiter.md). A process with your account's permissions may still change settings or files directly. Keep privileged access separate from agents.
+[Try one file, see the approval screens and read the limits](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/arbiter.md). A process with your account's permissions may still change settings or files directly. Keep privileged access separate from agents.
 
 ### Optional starter profiles
 
@@ -92,7 +198,7 @@ rules = ["project"]              # profiles/mine/agents/project.md
 keep_out = ["migrations/"]
 ```
 
-Push that folder to a private repo. On your next computer: `repofiles init --from <its address>`.
+You can keep that folder in a private repo and use `repofiles init --from <its address>` on your next computer.
 
 ```
 ~/.repofiles/                    your rules, in a Git repo of their own
@@ -108,7 +214,7 @@ Push that folder to a private repo. On your next computer: `repofiles init --fro
 
 Only `profile.toml` has to be there. `repos.json` appears when you first run `repofiles use`, and `agents/` and `files/` are for when you want them.
 
-[Every setting](docs/settings.md)
+[Every setting](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/settings.md)
 
 ## Hooks
 
@@ -122,55 +228,78 @@ When a profile says `git.hooks = true`, as `base` does, `apply` puts three Git h
 
 They live in `.git/hooks`, which Git never pushes. So each clone, on each computer, needs its own `repofiles apply`.
 
-- A hook of your own is left alone. So is a hooks folder that another tool keeps (`core.hooksPath`). `apply` prints the one line to add there: `repofiles hook <name> "$@"`.
-- The standard hook warns and allows a commit if Repofiles is missing. A generated guarded Git hook requires the selected installation and an assigned Arbiter profile. A custom hooks folder requires separate integration.
+- Repofiles leaves your own hooks and an existing `core.hooksPath` alone. With an ordinary profile, `apply` prints an integration command. With Arbiter enabled, a custom hook stops the plan for manual review.
+- The standard hook warns and allows a commit if repofiles is missing. A generated guarded Git hook requires the selected installation and an assigned Arbiter profile. A custom hooks folder requires separate integration.
 - If the clone has no assignment, the standard hook warns that no checks ran and allows the operation. If the assigned profile is missing or invalid, the operation stops. Confirm your assignment and the Git hooks with `repofiles doctor --repo .`.
 
 ## Rules for coding agents
 
-The `agents`, `solo`, `team` and `open-source` starters share instructions through `AGENTS.md`. The blank profile leaves instruction writing off. Set `write = true` in `[agents]` to maintain a block in `AGENTS.md`. Repofiles preserves text outside that block.
+The blank profile leaves instruction writing off. The `agents`, `solo`, `team` and `open-source` starters already include shared instructions. [Write your own](#give-your-agents-the-same-instructions) and use `repofiles check` with your local profile to see whether the generated section is up to date.
 
-To also add an `@AGENTS.md` pointer to `CLAUDE.md`, explicitly set `claude = true` under `[agents]`. Older starters did this automatically. Upgrading leaves an existing pointer or personal file alone. The pointer is text. It does not enable the Claude gateway. Each program has its own hook setting.
+| Client | Where it looks |
+|---|---|
+| [Codex](https://developers.openai.com/codex/guides/agents-md/) | Reads `AGENTS.md`. More specific instructions can apply in a subfolder. |
+| [Claude Code](https://code.claude.com/docs/en/memory) | To add an explicit `@AGENTS.md` import to `CLAUDE.md`, set `claude = true` in `[agents]`. That import is optional. Other text stays in place. |
+| [GitHub Copilot](https://docs.github.com/en/copilot/concepts/prompting/response-customization) | Some features read `AGENTS.md`. Support varies across clients and features. Check which instruction files your setup uses. |
+| [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) | Looks for `GEMINI.md` by default. You can include `AGENTS.md` in the client’s `context.fileName` setting. |
+
+Repofiles doesn’t automatically create `GEMINI.md`, `MCP.md` or `.github/copilot-instructions.md`. You can maintain your own pages and link them with `agents.read_first`. [MCP](https://modelcontextprotocol.io/specification/latest/architecture) connects clients to tools, resources and prompts. Connecting an MCP server doesn’t automatically load a Markdown file, install a gateway or grant permission.
+
+Upgrading leaves existing instruction files and imports in place. Each gateway has its own switch.
 
 ### The repofiles gateway
 
-The standard gateway uses the path and tool rules in your profile. This example enables two clients. Leave out either table to skip that client in a new setup.
+**Every gateway is off by default. Every gateway you enable requires Arbiter.** The same rule applies to Codex, Claude Code, Gemini CLI and GitHub Copilot. Start with a trusted local test repo and [enroll a passkey](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/arbiter.md#try-one-file-without-any-agent). Keep agents out of the setup process.
+
+To add just the [Codex CLI gateway](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/agents.md#codex-cli) to the example above, keep your existing `[agents]` table and merge in these settings. Use one table per name. In the profile, `codex` is the client name even when you sign in with ChatGPT.
 
 ```toml
+[arbiter]
+method = "webauthn"
+
 [agents]
+write = true
+rules = ["project"]
 keep_out = ["migrations/", "LICENSE"]
 
-[agents.hooks.copilot]
+[agents.hooks.codex]
 write = true
-
-[agents.hooks.claude]
-write = true
-deny_tools = ["WebFetch"]
 ```
 
-`agents.keep_out` is one list for both: it is the "Ask before changing" part of `AGENTS.md`, and each hook refuses an edit to those paths. `deny_tools` names tools that one program may not use at all. Each program has a table of its own, and its hook is off until you switch it on.
+**Already installed the Git hooks from step 3?** Use the same Python installation with the `arbiter` extra. Look for three Git hook upgrades in `repofiles diff`. With your approval, repofiles backs up the unmodified standard hooks and replaces them with hooks that require Arbiter. Your commits and pushes will also need approval. [Check the upgrade rules](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/arbiter.md#upgrade-standard-git-hooks).
 
-| Program | Table | What `apply` writes | Runs in the vendor's cloud | What a developer does once |
-|---|---|---|---|---|
-| GitHub Copilot's agent | `copilot` | Two files in `.github/hooks/` | Yes | Merges the two files into the default branch. For its command line program: trusts the folder |
-| Claude Code | `claude` | A script in `.claude/hooks/`, and one entry in `.claude/settings.json` | In a session on one repo | Accepts the workspace trust dialog |
-| Codex CLI | `codex` | A script in `.codex/hooks/`, and one entry in `.codex/hooks.json` | No | Opens the trusted project root and reviews the actual command in `/hooks` |
-| Gemini CLI | `gemini` | A script in `.gemini/hooks/`, and one entry in `.gemini/settings.json` | Google's pages don't say | Reads the warning it shows for a new hook |
+When Codex sends a patch through this gateway, repofiles refuses changes to `migrations/` or `LICENSE` without prompting. An eligible patch to the README goes to you for review. You can decline or approve that exact request with your passkey. A second attempt needs a new decision. The client still applies its own permissions.
 
-In the three JSON files, `apply` puts its one entry in place and leaves every other letter of yours as it is. `write` means the same for all four programs. With `true` the hook must be in the repo, and `apply` writes it. With `false` it must be gone: `apply` removes nothing, and `check` fails until you have taken it out. If `write` is missing, repofiles installs nothing and warns about an existing gateway. `check` fails while its parts remain without an explicit choice. The standard gateway considers recognized file calls. A shell command can still change a protected file. When enabled, [Arbiter](docs/arbiter.md) requires verified approval for eligible file calls and refuses unsupported tools, including the shell. A client that skips the hook is outside both controls.
+The gateway also refuses shell calls. With it enabled, run the test command from your own trusted terminal or a separate test workflow.
 
-Earlier **standard gateway** trials in December 2026 recorded one Linux run each for Claude Code 2.1.358, Codex CLI 0.179.0, Gemini CLI 0.72.1 and GitHub Copilot's command line program 1.0.126. Those trials did not exercise the new guarded hooks or prove cloud enforcement. A client may allow a call if it misses the hook, the interpreter fails to start, or a timeout occurs. More: [the Copilot hook](docs/copilot.md), [the other three](docs/agents.md).
+| Client | Profile table | Where to check |
+|---|---|---|
+| Codex | `[agents.hooks.codex]` | Check `.codex/hooks.json` and the script in `.codex/hooks/`. Review the actual command in `/hooks` after trusting the project. |
+| Claude Code | `[agents.hooks.claude]` | Open the Git root. Review `.claude/settings.json` and the script in `.claude/hooks/`. A child session may miss the hook. |
+| Gemini CLI | `[agents.hooks.gemini]` | Start at the root. Review `.gemini/settings.json` and the script in `.gemini/hooks/`. |
+| GitHub Copilot | `[agents.hooks.copilot]` | Review both files in `.github/hooks/`. A separate cloud workspace cannot use your laptop’s local listener by default. |
+
+Run `repofiles diff` and inspect the plan. For each operation that needs approval, start `repofiles arbiter listen` in a separate trusted terminal. Run `repofiles apply`, review the files, stage only what you intend to keep, then run `repofiles check` and `repofiles doctor --repo .`. Confirm a refusal and a fresh approval in the client itself before using it on real work.
+
+If you omit `write` or set it to `false`, repofiles leaves any existing gateway in place and reports it. The hook may still run. The check fails until you resolve the leftover files. See the [three CLI formats](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/agents.md) and [Copilot setup](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/copilot.md) for migration, trust and failure behavior.
 
 `repofiles lock` protects the selected settings directory against accidental changes. The owner can undo a normal lock. `lock --hard` needs administrative privileges, which some machines grant without a password. Git metadata is excluded. A lock does not prevent another process with sufficient privileges from changing permissions. `repofiles doctor` reads the directory status without writing a probe file.
 
 ## GitHub settings
 
+First compare your profile with the live settings. This step makes no changes.
+
 ```bash
-repofiles github                 # compare. Changes nothing
-repofiles github --apply         # asks first
+repofiles github
 ```
 
-It covers merge settings, branch and tag rules, security, Actions, labels and topics. It uses the [GitHub CLI](https://cli.github.com), so it never sees your token. It cannot make a repo public, rename it, archive it or delete the repository. Updating a named ruleset can replace existing protections. Compare the entire rule before applying it.
+After reviewing the complete plan, you can request the changes.
+
+```bash
+repofiles github --apply
+```
+
+It covers merge settings, branch and tag rules, security, Actions, labels and topics. The [GitHub CLI](https://cli.github.com) handles authentication. It cannot make a repo public, rename it, archive it or delete the repository. Updating a named ruleset can replace existing protections. Compare the entire rule before applying it.
 
 A comparison returns 0 when the requested settings match, 1 when a complete plan has changes, and 2 when a required read fails or is incomplete. A failed read stops the whole plan, including `--apply --yes`. Repofiles checks the plan again before writing. Each GitHub CLI request has a 30-second limit.
 
@@ -180,7 +309,9 @@ Rule availability depends on the repository's visibility and plan. The Git hooks
 
 ## On a build server
 
-A commit made on GitHub never touches the hooks on your laptop. To check a pull request, give the runner a copy of your rules.
+You can run your checks locally with GitHub Actions unavailable or turned off. You can also run the same packed rules check on another CI service. GitHub Actions is one way to get that second pass on a pull request. Decide separately whether a passing check is required to merge.
+
+A commit made on GitHub never touches the hooks on your laptop. To check a pull request, give the runner a reviewed copy of your rules.
 
 1. In a clone with a profile selected, run `repofiles pack`.
 2. Review `.github/repofiles.json` for private settings and commands before committing it. Pack it again when the profile changes.
@@ -205,16 +336,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: aabiro/repofiles@04756945e18e491f954515cff5d6eee5925090ad # v0.4.1
-        with:
-          run: "false"
+      - run: python -I -m pip install --no-deps "repofiles==0.5.0"
+      - run: python -I -m repofiles check --pack .github/repofiles.json
 ```
 
-The example pins the published 0.4.1 action. It lacks the newer warning for an installed gateway with no `write` setting. Pin the reviewed release commit that matches your local checks when it is available.
+Run this example once 0.5.0 is available on PyPI. It needs no agent, passkey or listener. The pack lets CI check the files and rules. A forbidden tracked file can fail the check even if someone used the web editor.
 
-The action runs `repofiles check --pack .github/repofiles.json`. It checks the files in the checkout against the packed settings. For example, a tracked file matching `files.forbidden` fails the check even when the author used the GitHub web editor.
-
-`run: "false"` skips custom commands. Only use `run: "true"` with trusted inputs to also run commands marked for CI. Review changes to the pack and workflow themselves. To block merges when the job fails, make the `repofiles` status check required on the target branch.
+If you use the [composite action](https://github.com/aabiro/repofiles/blob/v0.5.0/action.yml), pin the full reviewed commit for the release you use. Its default `run: "false"` skips custom commands. Only use `run: "true"` with trusted inputs. Profiles with Arbiter refuse to run commands from a pack. Run your project tests separately in the workflow. Keep pull request jobs isolated from secrets and release permissions. Review changes to the workflow, action and pack themselves.
 
 ### Which rules reach an agent?
 
@@ -224,7 +352,7 @@ The action runs `repofiles check --pack .github/repofiles.json`. It checks the f
 | In a cloud workspace | Commit `AGENTS.md` so agents that read it see your instructions. `agents.keep_out` asks them to check with you before editing a file. On its own it cannot block a write. Whether an agent honors a gateway depends on its runtime. The local Arbiter listener is unavailable in a separate cloud workspace. |
 | On a pull request | The runner uses the committed pack. It skips local Git configuration and the generated `AGENTS.md` block comparison. A detached checkout also skips branch name checks. |
 
-`github.actions.enabled` switches Actions for the whole repository. GitHub manages [Copilot cloud agent access](https://docs.github.com/en/copilot/how-tos/manage-your-account/manage-policies) separately. [Copilot hooks](https://docs.github.com/en/copilot/reference/hooks-reference) in `.github/hooks/` can deny tool calls during a session, and `repofiles apply` writes them when your profile [switches them on](docs/copilot.md). The Git hooks installed by `repofiles apply` live in `.git/hooks/` and stay in that clone.
+`github.actions.enabled` switches Actions for the whole repository. GitHub manages [Copilot cloud agent access](https://docs.github.com/en/copilot/how-tos/manage-your-account/manage-policies) separately. [Copilot hooks](https://docs.github.com/en/copilot/reference/hooks-reference) in `.github/hooks/` can deny tool calls during a session, and `repofiles apply` writes them when your profile [switches them on](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/copilot.md). The Git hooks installed by `repofiles apply` live in `.git/hooks/` and stay in that clone.
 
 ## Share profiles
 
@@ -241,9 +369,28 @@ Each set of rules has a fingerprint. `repofiles check --record result.json` writ
 
 Choose a new path for each record. A record reports a result and cannot prove the checks actually ran. Verification rejects inconsistent results. To authenticate a record, supply both `--who` and `--signers`. Verification without them checks no signature. A signature identifies the signing key. It cannot establish who wrote the code or who approved release.
 
+## Security and human approval
+
+**No agent should get an action through a repofiles gateway without a human approving that exact request.** This applies to every supported client. A model’s verdict, a typed “yes” or an MCP response cannot grant approval.
+
+| Where | What you can control |
+|---|---|
+| Your settings | Keep your profiles private. Inspect borrowed profiles before trusting them. Changes to a borrowed profile require fresh trust. On Linux and macOS, lock your settings against accidental edits. |
+| Your files | Preview changes with `repofiles diff`. Check destinations, links and permissions. Keep backups of managed files before replacing them. Turning off a gateway leaves its files for you to inspect and remove. |
+| Commits and pushes | Use Git hooks to check staged files for common secrets, forbidden files and conflict markers. Check commit messages and author email, run tests and block unwanted pushes to protected branches. |
+| Pull requests and releases | Check workflow permissions, pinned actions, timeouts, dependency updates and release tags. Configure GitHub rules for reviews, required checks, signed commits, protected branches and tags, secret scanning and push protection. |
+| Agent tools | Share instructions through `AGENTS.md`. Enable a gateway per client. Choose which paths to protect and which tools to deny. The gateway refuses protected targets, shell calls and unsupported requests before asking you. |
+| Your decision | On Linux and macOS, review the repository, branch and proposed operation. Verify with an enrolled passkey or compatible security key. A refusal, missing listener, changed request, reused response or two-minute timeout grants no approval. |
+| GitHub changes | An incomplete comparison stops the plan. A failed or uncertain write stops the batch. Check GitHub again before retrying because earlier changes may already be live. |
+| Your records | Record the commit, file tree, rules fingerprint and check results. Sign the record with SSH and verify it against trusted signers. A signature identifies the key used. |
+
+**Upgrading from an older version?** Earlier gateways could allow calls without your approval. Installing a new package does not replace scripts already in your repos. Keep agents out until you’ve checked each installation, enabled Arbiter and tested a refusal. [Follow the upgrade steps](https://github.com/aabiro/repofiles/blob/v0.5.0/docs/arbiter.md#upgrade-an-existing-gateway).
+
+**Check the whole path.** An agent can read Markdown instructions. Connecting an MCP server does not make every tool read them or pass through the hook. Test a refusal in each client before giving it access to real work. If the client skips the hook, continues after a client-side timeout, or can write directly, repofiles cannot enforce that decision. Keep sensitive files, credentials and publication rights under separate control.
+
 ## What it can't do
 
-- It can't force a rule on a change it never sees. Its hooks run only in a clone where someone ran `repofiles apply`. A teammate who hasn't, GitHub's website, and a bot or an agent that writes through GitHub's API (by way of an MCP server, for example) never run them. `git commit --no-verify` skips them even where they are installed. A rule that must hold for every change, such as no rewriting of `main`, review before merging or tests that pass, belongs in GitHub's rules (`repofiles github --apply`) and on the build server (`repofiles pack`).
+- Local Git hooks only cover Git operations that invoke them in that clone. Another clone, a web edit or an API call through an MCP server can miss them. To protect a remote branch, configure rules on your Git host.
 - The search for passwords and keys finds common shapes only. For a full scan, use a tool made for it.
 - GitHub settings are for GitHub. The rest works with any Git host.
 - The base test workflow targets Linux, macOS and Windows. Windows needs Git for Windows. The POSIX lock and local Arbiter listener are unavailable there.

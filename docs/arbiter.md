@@ -1,6 +1,6 @@
 # Arbiter
 
-Repofiles works with Git and Python alone. You can use the CLI with no coding agent, add a gateway for just the clients you use, or enable Arbiter for selected profiles even if you never use a coding agent.
+The base CLI works with Git and Python alone. Use Arbiter with any profile where you need verified approval, even without a coding agent. In 0.5.0, every enabled repofiles gateway requires Arbiter. No client or gateway is enabled by default.
 
 **Arbiter asks the owner to approve one operation.** A gateway receives a description of a tool call. It cannot tell who is at the keyboard. A typed answer, a model verdict, a flag and an MCP response carry no authority here. With Arbiter enabled, an eligible action needs a fresh WebAuthn response from an enrolled credential with user verification. The ordinary profile restrictions still apply.
 
@@ -45,7 +45,7 @@ repofiles arbiter status
 git init -q -b main "$trial/sandbox"
 cd "$trial/sandbox"
 mkdir -p "$REPOFILES_HOME/profiles/confirmation/files"
-printf '%s\n' 'I approved this one Repofiles test file.' > "$REPOFILES_HOME/profiles/confirmation/files/approved.txt"
+printf '%s\n' 'I approved this one repofiles test file.' > "$REPOFILES_HOME/profiles/confirmation/files/approved.txt"
 printf '%s\n' '[arbiter]' 'method = "webauthn"' '' '[files.copy]' '"APPROVED.txt" = "approved.txt"' > "$REPOFILES_HOME/profiles/confirmation/profile.toml"
 repofiles use confirmation
 repofiles diff
@@ -101,7 +101,27 @@ That is the only supported method. The root name stays reserved. No client is se
 | Installed Git hooks | Pre-commit shows staged object IDs and paths. Pre-push shows destination and ref updates. Check the actual staged diff before approving. Message validation runs separately. |
 | Installed client hooks | Recognized file calls, including supported reads, show the submitted input and targets. Protected paths, forbidden tools, shell requests and unsupported calls are refused. |
 
-### Test every client you enable
+## Upgrade standard Git hooks
+
+If you started with `git.hooks = true`, review the three Git hooks in each clone before adding Arbiter. Keep the same trusted Python installation with the `arbiter` extra. Check that its `python3 -I -c 'import repofiles, fido2'` succeeds. Choose the same installation for your hook commands and terminal.
+
+1. Review `repofiles diff`. An eligible standard hook must match the complete generated script for this installation, including the interpreter path. Its owner needs read, write and execute permission. Group or public write permission and special mode bits prevent the upgrade.
+2. A custom hook, a different installation or a custom `core.hooksPath` stops the guarded plan before approval. Keep the originals. Resolve the difference yourself in a trusted environment or try a fresh clone. `--force` never substitutes for review.
+3. Start `repofiles arbiter listen`. In another trusted terminal run `repofiles apply`. Declining leaves the original hooks in place. After approval, inspect the private backups named `hooks__pre-commit`, `hooks__commit-msg` and `hooks__pre-push` under `repofiles/before/` in the Git common directory. Check `repofiles doctor --repo .` and test a refusal.
+4. With the guarded hooks, commits and pushes now need fresh approval. Turning off Arbiter in the profile cannot downgrade these hooks. A protected hook refuses to run with an unguarded profile.
+
+## Upgrade an existing gateway
+
+1. **Pause the client.** Updating the package leaves older scripts in place. Some earlier gateways could let a call through without asking. Keep your original profile and a separate copy of the scripts and settings. Never assume an old hook has stopped running.
+2. From the Git root, inspect `repofiles show`, `repofiles check` and `repofiles doctor --repo .`. Repeat in each clone. Old profiles with an enabled gateway but no Arbiter fail the gateway check. Inspect the effective settings after inheritance. The hook switches and the Markdown settings are independent.
+3. If you want to keep the gateway, install the optional extra for your trusted `python3` and [enroll](#try-one-file-without-any-agent). Add `[arbiter]` with `method = "webauthn"` once in your profile. Keep the individual `write = true` switches. Inspect borrowed rules again before trusting them.
+4. Review `repofiles diff`. Resolve manual steps and remove gateway destinations from `files.copy` in the profile. A clone with no record of an earlier script may require you to preserve it separately and resolve the conflict by hand. Never rely on `--force` to avoid review.
+5. Start `repofiles arbiter listen` in a trusted terminal. In another terminal, run `repofiles apply` and compare the prompt with your plan. Declining or letting the request expire must leave the originals intact. After verified approval, inspect the files, modes and backups under `repofiles/before/` in the Git common directory. Multi-file writes can stop partway on an error.
+6. Review and stage the intended files. Check the repo again. Refresh the pack if you use one, with a separate approval. Recheck project and hook trust. Test the actual client before resuming work.
+
+If you do not want a gateway, set its switch to `false`. Inspect the script and registration and remove only the parts you intend to retire. Keep unrelated settings. Repofiles never deletes them. Confirm that `check` and `doctor --repo .` no longer report a leftover gateway. The base CLI can run without Arbiter when no gateway is enabled and the profile does not select it.
+
+## Test every client you enable
 
 The four adapters use the same decision rule with different event formats. In the field, clients can discover hooks in different places or treat failures differently.
 

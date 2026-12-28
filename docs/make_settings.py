@@ -41,7 +41,7 @@ def text() -> str:
     out += ["### One check", "", "```toml", "[checks.test]", 'run = "python -m pytest -q"', 'when = ["pre-push", "ci"]', "minutes = 5", "```", "", "| Setting | Kind | What it does |", "|---|---|---|"]
     out += [f"| `{k}` | {v} | {more[k]} |" for k, v in CHECK_KEYS.items()]
     hook = {
-        "write": "`true`: the hook must be in the repo, and `apply` writes it. `false`: it must be gone, and `check` fails until you have taken it out. "
+        "write": "`true` requires Arbiter and verified approval to install the gateway. With `false`, remove it yourself. `check` fails until it is gone. "
         "If omitted, the hook stays in place and `check` fails if any of its parts remain",
         "deny_tools": "Tools this program may not use at all. Exact names, in the program's own spelling",
     }
@@ -49,28 +49,29 @@ def text() -> str:
         "",
         "### Agent hooks",
         "",
+        "Every enabled gateway requires a fresh [Arbiter](arbiter.md) decision per eligible action. The base CLI works with no gateway. "
+        "A profile can serve any number of repos, and one repo can select several profiles. Check the combined settings with `repofiles show`.",
+        "",
         "```toml",
+        "[arbiter]",
+        'method = "webauthn"',
+        "",
         "[agents]",
         'keep_out = [".github/workflows/", "LICENSE"]',
-        'after_edit = ["python-syntax"]',
         "",
-        "[agents.hooks.copilot]",
-        "write = true",
-        'deny_tools = ["bash"]',
-        "",
-        "[agents.hooks.claude]",
+        "[agents.hooks.codex]",
         "write = true",
         "```",
         "",
-        "These settings are the repofiles gateway. `agents.keep_out` holds for every agent program. `agents.after_edit` is not one program's either, but so far only the Copilot hook reads it. "
-        "What belongs to one program has a table of its own under `agents.hooks`: `copilot` for [GitHub Copilot's agent](copilot.md), "
-        "`claude` for Claude Code, `codex` for the Codex CLI and `gemini` for Gemini CLI. [What the hooks for those three cover, and what they don't](agents.md)",
+        "This example enables only the Codex gateway. `agents.keep_out` applies across clients. Only Copilot currently uses `agents.after_edit`. "
+        "Set a separate table under `agents.hooks` for each client. Use `codex` for Codex CLI, `claude` for Claude Code, "
+        "`gemini` for Gemini CLI and `copilot` for [GitHub Copilot](copilot.md). [Check what each CLI hook covers](agents.md).",
         "",
         "| Setting | Kind | What it does |",
         "|---|---|---|",
     ]
     out += [f"| `{k}` | {v} | {hook[k]} |" for k, v in HOOK_KEYS.items()]
-    out += ["", "Version 0.2.0 wrote these under `[copilot]`, as `generate_hooks`, `deny` and `after_edit`. That spelling still works and means the same."]
+    out += ["", "Version 0.2.0 wrote these under `[copilot]`, as `generate_hooks`, `deny` and `after_edit`. Repofiles still reads that spelling. Enabling a gateway also requires Arbiter."]
     out += [
         "",
         "### Rulesets",
@@ -100,14 +101,21 @@ def text() -> str:
     ]
     out += [f"| `{k}` | {v} |" for k, v in GITHUB_SECURITY.items()]
     out += ["", "| `github.actions` | What it does |", "|---|---|"] + [f"| `{k}` | {v} |" for k, v in GITHUB_ACTIONS.items()]
-    out += ["", "### Files you copy in", "", "These words are filled in: `{{repofiles.repo}}`, `{{repofiles.owner}}`, `{{repofiles.branch}}`, `{{repofiles.year}}`."]
+    out += [
+        "",
+        "### Files you copy in",
+        "",
+        "Gateway scripts and their registration files are reserved. Use `agents.hooks` to manage them.",
+        "",
+        "These words are filled in: `{{repofiles.repo}}`, `{{repofiles.owner}}`, `{{repofiles.branch}}`, `{{repofiles.year}}`.",
+    ]
     out += [
         "",
         "## Optional integrations",
         "",
-        "The shared `agents` starter enables `AGENTS.md`. Set `claude = true` in `[agents]` only if you want a pointer in `CLAUDE.md` as well. Gateways have separate switches.",
+        "The shared `agents` starter enables `AGENTS.md`. Codex reads it directly. Set `claude = true` in `[agents]` only to add an import in `CLAUDE.md`. Gateways have separate switches.",
         "",
-        "The top-level name below is reserved for the method shown. Omitting it leaves approval off unless a parent profile enables it.",
+        "Use the top-level table below once, directly or by inheritance. Without it, the profile can only be used with all gateways off.",
         "",
         "| Table | Supported setting | Effect |",
         "|---|---|---|",

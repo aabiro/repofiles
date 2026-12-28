@@ -81,7 +81,7 @@ class Verifier:
         self.credentials = [self.api.AttestedCredentialData(decode(entry)) for entry in owner["credentials"]]
         if len({c.credential_id for c in self.credentials}) != len(self.credentials):
             raise ValueError("Duplicate credential")
-        self.server = server(self.api.PublicKeyCredentialRpEntity(id=RP, name="Repofiles Arbiter"), verify_origin=lambda origin: origin == self.origin)
+        self.server = server(self.api.PublicKeyCredentialRpEntity(id=RP, name="repofiles Arbiter"), verify_origin=lambda origin: origin == self.origin)
         self.uv = self.api.UserVerificationRequirement.REQUIRED
         self.state = None
 
@@ -91,7 +91,7 @@ class Verifier:
         challenge = proof_challenge(request)
         if registering:
             api = self.api
-            user = api.PublicKeyCredentialUserEntity(id=self.user, name="Repofiles owner", display_name="Repofiles owner")
+            user = api.PublicKeyCredentialUserEntity(id=self.user, name="repofiles owner", display_name="repofiles owner")
             options, state = self.server.register_begin(
                 user, credentials=self.credentials, resident_key_requirement=api.ResidentKeyRequirement.PREFERRED, user_verification=self.uv, challenge=challenge
             )

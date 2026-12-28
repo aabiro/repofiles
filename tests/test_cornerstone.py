@@ -38,6 +38,8 @@ def test_first_run_is_blank_and_private(put, capsys):
     text = settings.read_text()
     assert text.startswith("# The top-level name arbiter is reserved")
     assert "arbiter" not in tomllib.loads(text)
+    assert "# [agents.hooks.codex]\n# write = true" in text and text.count("[agents.hooks.") == 1
+    assert not ({"hooks", "claude"} & tomllib.loads(text)["agents"].keys())
     p = profile.load(["mine"])
     assert p.folders == [mine]
     assert p.get("agents.write") is False and not p.get("agents.keep_out")
@@ -138,7 +140,7 @@ def test_actual_lock_and_unlock(put, capsys):
 def test_omission_cannot_hide_a_gateway(program, table, put, profile_of, capsys):
     repo = put({"README.md": "# Project\n"})
     key = f"agents.hooks.{program}"
-    p = profile_of(f'[agents]\nkeep_out = ["LICENSE"]\n[{key}]\nwrite = true')
+    p = profile_of(f'arbiter = {{ method = "webauthn" }}\n[agents]\nkeep_out = ["LICENSE"]\n[{key}]\nwrite = true')
     apply_steps(p, repo)
     repo.git("add", "-A")
     chosen = [r for r in check(p, repo) if r.name == key]
@@ -162,19 +164,24 @@ def test_omission_cannot_hide_a_gateway(program, table, put, profile_of, capsys)
 def test_root_and_child_have_different_launch_checks(put, profile_of, monkeypatch, capsys):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     repo = put({"src/helpers/file.txt": "a\n"})
-    p = profile_of('[agents]\nkeep_out = ["*.lock"]\n[agents.hooks.claude]\nwrite = true')
+    p = profile_of('arbiter = { method = "webauthn" }\n[agents]\nkeep_out = ["*.lock"]\n[agents.hooks.claude]\nwrite = true')
     profile.assign(repo.key, ["mine"])
     child = repo.root / "src/helpers"
     monkeypatch.chdir(child)
-    assert main(["apply"]) == 0
+    assert main(["apply"]) == 2  # Missing enrollment stops installation at the root too.
+    assert not (repo.root / ".claude").exists()
+    apply_steps(p, repo)  # Exercise the planned file layout in the disposable repo.
     repo.git("add", "-A")
     assert (repo.root / gateway.PROGRAMS["claude"].file).exists() and not (child / ".claude").exists()
     assert main(["doctor", "--repo", "."]) == 1
     text = capsys.readouterr().out
     assert str(repo.root) in text and "child session" in text
-    assert main(["doctor", "--repo", str(repo.root)]) == 0
+    assert main(["doctor", "--repo", str(repo.root)]) == 1  # No real passkey in a test.
+    text = capsys.readouterr().out
+    assert "child session" not in text and "claude: gateway files match" in text and "FAIL" in text
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(child))
     assert main(["doctor", "--repo", str(repo.root)]) == 1
+    assert "child session" in capsys.readouterr().out
     assert not Setup(p, repo).steps()
 
 

@@ -21,9 +21,9 @@ PACK = ".github/repofiles.json"
 RESERVATION = '# The top-level name arbiter is reserved for verified approval. Opt in only after enrollment.\n# arbiter = { method = "webauthn" }\n'
 FIRST = (
     RESERVATION
-    + """# Write your rules in agents/project.md. Set write to true to include them in AGENTS.md.
+    + f"""# Write your rules in agents/project.md. Set write to true to include them in AGENTS.md.
 # To use examples, add extends = ["base", "agents"] above the first table.
-# Every setting: https://github.com/aabiro/repofiles/blob/main/docs/settings.md
+# Every setting: https://github.com/aabiro/repofiles/blob/v{__version__}/docs/settings.md
 
 about = "My repository rules"
 
@@ -32,16 +32,17 @@ write = false
 rules = ["project"]
 keep_out = []
 
-# To enable a gateway, first choose paths in keep_out above.
-# Then add a table for each program you want. Other names are copilot, codex and gemini.
-# [agents.hooks.claude]
+# Each gateway requires trusted enrollment and the arbiter setting above. Choose any paths to refuse in keep_out.
+# Codex reads AGENTS.md directly. Other optional gateways are claude, copilot and gemini.
+# To also use the Codex gateway, uncomment both lines below.
+# [agents.hooks.codex]
 # write = true
 """
 )
 EXAMPLE = (
     RESERVATION
-    + """# Your own profile. It starts from "base" and changes what you like.
-# Every setting: https://github.com/aabiro/repofiles/blob/main/docs/settings.md
+    + f"""# Your own profile. It starts from "base" and changes what you like.
+# Every setting: https://github.com/aabiro/repofiles/blob/v{__version__}/docs/settings.md
 
 about = "The way I like my repos"
 extends = ["base", "agents"]
@@ -114,6 +115,7 @@ def c_profiles(a: argparse.Namespace) -> int:
 
 def c_use(a: argparse.Namespace) -> int:
     p = profile.load(a.profile)
+    apply.require_arbiter(p)
     repo = None if a.match else Repo(a.repo)
     key = a.match or repo.key
     if a.match:
@@ -164,6 +166,8 @@ def c_check(a: argparse.Namespace) -> int:
             selected = chosen(repo)
         except NoProfile:
             selected = p
+        apply.require_arbiter(selected)
+        apply.require_arbiter(p)
         if selected.get("arbiter") or p.get("arbiter"):
             if a.pack or a.profile or not selected.get("arbiter"):
                 raise Mistake("Run approved commands from the assigned profile only. Packs and overrides can be checked without --run")
@@ -225,6 +229,7 @@ def c_hook(a: argparse.Namespace) -> int:
         return 0
     p = profile.load(names)  # An assigned but unreadable profile must stop the operation.
     need_trust(p)
+    apply.require_arbiter(p)
     if a.require_arbiter and not p.get("arbiter"):
         raise Mistake("The guarded hook requires the arbiter. Inspect the selected profile")
     faults = hooks.hook(p, repo, a.name, a.args, sys.stdin.read() if a.name == "pre-push" else "")
@@ -259,6 +264,7 @@ def c_github(a: argparse.Namespace) -> int:
         print(f"\n{len(changes)} to change. To do it: repofiles github --apply")
         return 1
     need_trust(p)
+    apply.require_arbiter(p)
 
     def describe() -> dict:
         current, problems = github.plan(p, slug)
@@ -338,6 +344,7 @@ def c_lock(a: argparse.Namespace) -> int:
 def c_pack(a: argparse.Namespace) -> int:
     repo = Repo(a.repo)
     p = chosen(repo)
+    apply.require_arbiter(p)
     path = safeio.local(repo.root, PACK)
     packed = profile.pack(p).encode()
     if path.is_file():
@@ -453,7 +460,7 @@ def c_arbiter(a: argparse.Namespace) -> int:
 
 
 def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser(prog="repofiles", description="Dotfiles set up your computer. Repofiles set up your repos.")
+    top = argparse.ArgumentParser(prog="repofiles", description="Dotfiles set up your computer. Repofiles sets up your repos.")
     top.add_argument("--version", action="version", version=__version__)
     sub = top.add_subparsers(dest="command", required=True, metavar="command")
 

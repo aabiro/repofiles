@@ -1,13 +1,12 @@
 """The repofiles gateway for Claude Code, Codex and Gemini CLI.
 
-First what its script lets through and what it refuses. Then its one entry in a JSON file the repo's owner may already have.
+First what can ask for approval and what is always refused. Then its one entry in a JSON file the repo's owner may already have.
 Last, what `apply` and `check` make of both in a repo.
 The tool calls here are made up from the vendors' documentation. None of the three programs was run.
 """
 
 import ast
 import hashlib
-import inspect
 import json
 import os
 import shlex
@@ -18,8 +17,8 @@ from pathlib import Path
 import pytest
 from conftest import git
 
-from repofiles import copilot_hook, gateway, gateway_hook
-from repofiles.apply import Setup, copilot_files
+from repofiles import agent_request, approval_hook, gateway, passkey
+from repofiles.apply import COPILOT_CONFIG, COPILOT_SCRIPT, Setup, copilot_files
 from repofiles.check import Result, check
 from repofiles.cli import main
 from repofiles.profile import Profile, pack, unpack
@@ -28,10 +27,11 @@ from repofiles.schema import PROGRAMS, Mistake
 
 KEEP_OUT = ["LICENSE", ".github/workflows/", "*.lock", "docs/private/*.md", "straße.md"]
 SECRET = "do-not-repeat-this"  # stands for what an agent writes: the gateway must never print it
-LET, PATH, TOOL = "", "agents.keep_out", "deny_tools"
+ASK, PATH, TOOL, BLOCK = "requires approval", "agents.keep_out", "deny_tools", "refused"
 
 # A tool the profile denies, the shell, and a tool that only reads, as each program calls them.
 WORDS = {
+    "copilot": {"denied": "bash"},
     "claude": {"denied": "WebFetch", "shell": "Bash", "read": "Read"},
     "codex": {"denied": "update_plan", "shell": "Bash", "read": "mcp__fs__read"},
     "gemini": {"denied": "google_web_search", "shell": "run_shell_command", "read": "read_file"},
@@ -39,38 +39,38 @@ WORDS = {
 
 # One table for every program: what an agent tries, and what the gateway says to it. A path is seen from the top of the repo.
 TABLE = [
-    ("edit", "src/main.py", LET),
-    ("edit", "docs/new/page.md", LET),  # in a folder that is not there yet
+    ("edit", "src/main.py", ASK),
+    ("edit", "docs/new/page.md", ASK),  # in a folder that is not there yet
     ("edit", "LICENSE", PATH),
     ("edit", "license", PATH),  # capital letters do not count
     ("edit", "src/../LICENSE", PATH),
     ("edit", ".github/workflows/deploy.yml", PATH),
     ("edit", "vendor/pkg/deps.lock", PATH),
     ("edit", "docs/private/plan.md", PATH),
-    ("edit", "docs/public/plan.md", LET),
+    ("edit", "docs/public/plan.md", ASK),
     ("edit", "Straße.md", PATH),
-    ("edit", "LICENSE.txt", LET),
-    ("edit", "../elsewhere/notes.txt", LET),  # outside the repo
-    ("edit", "../elsewhere/LICENSE", LET),  # outside the repo, even under a protected name
+    ("edit", "LICENSE.txt", ASK),
+    ("edit", "../elsewhere/notes.txt", BLOCK),  # outside the repo
+    ("edit", "../elsewhere/LICENSE", BLOCK),  # outside the repo, even under a protected name
     ("denied", "", TOOL),
-    ("nearly denied", "", LET),  # a tool is denied by its exact name
-    ("unknown", "LICENSE", LET),  # a tool the script has never heard of, such as another program's
-    ("shell", "rm LICENSE", LET),  # shell tools are not judged
-    ("read", "LICENSE", LET),
-    ("nameless", "LICENSE", LET),  # a file tool whose call names no file the script can read
+    ("nearly denied", "", BLOCK),  # other unknown tools cannot ask either
+    ("unknown", "LICENSE", BLOCK),  # a tool the script has never heard of, such as another program's
+    ("shell", "rm LICENSE", BLOCK),  # shell tools are refused
+    ("read", "LICENSE", BLOCK),
+    ("nameless", "LICENSE", BLOCK),  # a file tool whose call names no file the script can read
     ("patch", "*** Update File: src/main.py\n@@\n-a\n+b\n*** Update File: LICENSE\n@@\n-a\n+b", PATH),  # one ordinary and one protected file
     ("patch", "*** Update File: src/main.py\n*** Move to: .github/workflows/ci.yml\n@@\n-a\n+b", PATH),  # a move into a protected path
     ("patch", "*** Update File: deps.lock\n*** Move to: deps.txt\n@@\n-a\n+b", PATH),  # and a move out of one
-    ("patch", "*** Add File: a.txt\n+a\n*** Update File: src/main.py\n@@\n-a\n+b\n*** Delete File: old.txt", LET),
-    ("patch", "*** Environment ID: one\n*** Add File: a.txt\n+a", LET),  # a line that names no file
+    ("patch", "*** Add File: a.txt\n+a\n*** Update File: src/main.py\n@@\n-a\n+b\n*** Delete File: old.txt", ASK),
+    ("patch", "*** Environment ID: one\n*** Add File: a.txt\n+a", BLOCK),  # a line that names no file
     ("patch", "  *** Delete File: LICENSE  ", PATH),  # Codex reads past spaces around a marker
-    ("patch", "*** Update File: notes.md\n@@\n-a\n+*** Update File: LICENSE", LET),  # text of the file, not a line of the patch
-    ("raw", b"", LET),
-    ("raw", b"not JSON, and " + SECRET.encode(), LET),
-    ("raw", b"[1, 2]", LET),
-    ("raw", b"{}", LET),
-    ("raw", b'{"tool_name": 7, "tool_input": {"file_path": "LICENSE"}}', LET),
-    ("raw", b"\xff\xfe\x00", LET),
+    ("patch", "*** Update File: notes.md\n@@\n-a\n+*** Update File: LICENSE", ASK),  # text of the file, not a line of the patch
+    ("raw", b"", BLOCK),
+    ("raw", b"not JSON, and " + SECRET.encode(), BLOCK),
+    ("raw", b"[1, 2]", BLOCK),
+    ("raw", b"{}", BLOCK),
+    ("raw", b'{"tool_name": 7, "tool_input": {"file_path": "LICENSE"}}', BLOCK),
+    ("raw", b"\xff\xfe\x00", BLOCK),
 ]
 
 
@@ -83,7 +83,7 @@ def spellings(program: str, root: Path, kind: str, what: str) -> list[tuple[str,
         return [(words["denied"].swapcase(), {}), (words["denied"] + "s", {}), (" " + words["denied"], {})]
     if kind == "patch":
         return [("apply_patch", {"command": patch(what)})] if program == "codex" else []
-    full = str(root / what)
+    full = (root / what).as_posix()
     if kind == "read":
         return [(words["read"], {"file_path": full})]
     if kind == "unknown":
@@ -121,21 +121,35 @@ def ask(root: Path, program: str, said: bytes, cwd: Path | None = None) -> tuple
 
 
 def judged(root: Path, program: str, said: bytes, verdict: str, cwd: Path | None = None) -> None:
+    """An eligible action can reach review. Every case must still stop without approval."""
     code, out, err = ask(root, program, said, cwd)
-    if verdict == LET:
-        assert (code, out, err) == (0, b"", b""), said
-        return
-    sentence = err.decode("ascii")
-    assert code == 2 and not out, (code, out, said)
-    assert sentence.startswith("The repofiles gateway refused") and sentence.endswith(".\n") and sentence.count("\n") == 1 and ". " not in sentence, sentence
-    assert verdict in sentence and SECRET not in sentence and "Traceback" not in sentence, sentence
+    assert (code, out, err) == (2, b"", (approval_hook.WHY + "\n").encode()), said
+    assert SECRET.encode() not in err and b"Traceback" not in err
+    hook = {"write": True, "deny_tools": [WORDS[program]["denied"]]}
+    p = Profile(["test"], {"agents.hooks": {program: hook}, "agents.keep_out": KEEP_OUT, "arbiter": passkey.METHOD})
+    repo = Repo(root)
+
+    def describe() -> dict:
+        message = passkey.unique(said)
+        if cwd is not None:
+            message.setdefault("cwd", str(cwd))
+        return agent_request.describe(program, message, repo, p)
+
+    if verdict == ASK:
+        assert describe()["files"]
+    else:
+        with pytest.raises((Mistake, ValueError)):
+            describe()
 
 
-def gateway_in(root: Path, program: str, keep_out: list[str] = KEEP_OUT) -> Path:
-    """A folder that looks like a repo with one program's gateway in it. The script only has to know where it lies."""
+def gateway_in(root: Path, program: str) -> Path:
+    """A project with a pinned script and no enrollment or listener."""
     path = root / gateway.PROGRAMS[program].script
     path.parent.mkdir(parents=True)
-    path.write_text(gateway.script(program, keep_out, [WORDS[program]["denied"]]), encoding="utf-8", newline="\n")
+    git(root, "init", "-q")
+    for name in ("src", "docs"):
+        (root / name).mkdir()
+    path.write_text(gateway.guarded(program, "a" * 64), encoding="utf-8", newline="\n")
     return root
 
 
@@ -162,8 +176,8 @@ def test_a_path_starts_at_the_working_folder(repos, program):
     for cwd, what, verdict in [
         (root / "src", "../LICENSE", PATH),
         (root / "docs", "private/plan.md", PATH),
-        (root / "src", "private/plan.md", LET),
-        (root.parent, "LICENSE", LET),
+        (root / "src", "private/plan.md", ASK),
+        (root.parent, "LICENSE", BLOCK),
         (root.parent, "repo/LICENSE", PATH),
     ]:
         for tool, args in spellings(program, Path(""), "edit", what)[:2]:
@@ -172,7 +186,7 @@ def test_a_path_starts_at_the_working_folder(repos, program):
     said = json.loads(event(program, root, tool, args))
     del said["cwd"]  # no working folder is said, so it is the one the script runs in
     judged(root, program, json.dumps(said).encode(), PATH, cwd=root)
-    judged(root, program, json.dumps(said).encode(), LET, cwd=root.parent)
+    judged(root, program, json.dumps(said).encode(), BLOCK, cwd=root.parent)
 
 
 def test_the_folders_above_the_repo_may_be_spelled_otherwise(repos):
@@ -182,12 +196,12 @@ def test_the_folders_above_the_repo_may_be_spelled_otherwise(repos):
     for tool, args in spellings("claude", loud, "edit", "LICENSE"):
         judged(root, "claude", event("claude", root, tool, args), PATH)
     judged(root, "claude", event("claude", root, "Write", {"file_path": root.as_posix() + "/LICENSE", "content": SECRET}), PATH)
-    judged(root, "claude", event("claude", root, "Write", {"file_path": str(root) + os.sep, "content": SECRET}), LET)  # the top itself is no file
+    judged(root, "claude", event("claude", root, "Write", {"file_path": str(root) + os.sep, "content": SECRET}), BLOCK)  # the top itself is no file
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows symlinks may require additional privileges")
 @pytest.mark.parametrize("program", list(gateway.PROGRAMS))
-def test_links_are_followed(tmp_path, program):
+def test_links_cannot_be_approved(tmp_path, program):
     root, door = gateway_in(tmp_path / "real" / "repo", program), tmp_path / "door" / "repo"
     (tmp_path / "door").symlink_to(tmp_path / "real")
     (root / "LICENSE").write_text("original\n")
@@ -195,40 +209,32 @@ def test_links_are_followed(tmp_path, program):
     (root / ".github").mkdir()
     (root / "shortcut").symlink_to(root / ".github")
     (root / "away").symlink_to(tmp_path)
-    for seen, what, verdict in [(root, "alias", PATH), (root, "shortcut/workflows/ci.yml", PATH), (root, "away/notes.txt", LET), (door, "LICENSE", PATH), (door, "src/main.py", LET)]:
+    for seen, what, verdict in [(root, "alias", PATH), (root, "shortcut/workflows/ci.yml", PATH), (root, "away/notes.txt", BLOCK), (door, "LICENSE", PATH), (door, "src/main.py", BLOCK)]:
         for tool, args in spellings(program, seen, "edit", what)[:2]:
             judged(root, program, event(program, seen, tool, args), verdict)
     tool, args = spellings(program, root, "edit", "LICENSE")[0]
     judged(door, program, event(program, root, tool, args), PATH)  # the script itself is reached through a link, and the file is not
 
 
-def test_a_refusal_says_the_rule_and_nothing_it_was_told(repos):
+def test_a_refusal_discloses_no_input(repos):
     root = repos["claude"]
     said = event("claude", root, "Write", {"file_path": str(root / ".github" / "workflows" / "private-name.yml"), "content": SECRET}, user_email="robin@example.com")
-    assert ask(root, "claude", said) == (
-        2,
-        b"",
-        b"The repofiles gateway refused this edit because it changes a path that matches '.github/workflows/' in agents.keep_out, "
-        b"so leave that path as it is and ask the repository's owner before changing it.\n",
-    )
-    assert ask(root, "claude", event("claude", root, "WebFetch", {"url": "https://example.com/" + SECRET})) == (
-        2,
-        b"",
-        b"The repofiles gateway refused this call because the tool 'WebFetch' is in deny_tools for this repository, so do the work another way or ask the repository's owner.\n",
-    )
+    expected = (2, b"", (approval_hook.WHY + "\n").encode())
+    assert ask(root, "claude", said) == expected
+    assert ask(root, "claude", event("claude", root, "WebFetch", {"url": "https://example.com/" + SECRET})) == expected
 
 
 @pytest.mark.parametrize("program", list(gateway.PROGRAMS))
-def test_the_script_is_plain_ascii_and_reads_as_python_3_9(program):
-    """It is copied into other repos, where an old Python and a Windows code page must both read it. The rules can hold any letter."""
-    keep_out, deny_tools = ["straße.md", "café/", "\U0001f512.txt", 'it\'s "quoted"\\'], ["a'b", 'c"d']
-    text = gateway.script(program, keep_out, deny_tools)
+def test_pinned_script_is_ascii_and_recognition_is_exact(program):
+    path = gateway.PROGRAMS[program].script
+    text = gateway.guarded(program, "f" * 64)
     assert text.isascii() and text.endswith("\n") and "\r" not in text
     rules = {line.targets[0].id: line.value for line in ast.parse(text, feature_version=(3, 9)).body if isinstance(line, ast.Assign)}
-    assert [ast.literal_eval(rules[name]) for name in ("PROGRAM", "KEEP_OUT", "DENY_TOOLS")] == [program, keep_out, deny_tools]
-    assert gateway.unchanged(text) and not gateway.unchanged(text + "import this\n") and not gateway.unchanged(text.replace("return 2", "return 0"))
-    shared = Path(gateway_hook.__file__).read_bytes()
-    assert shared.isascii() and len(gateway.RULES.findall(shared.decode())) == 3  # the three lines that apply writes, and no other line like them
+    assert [ast.literal_eval(rules[name]) for name in ("PROGRAM", "RULES_SHA256")] == [program, "f" * 64]
+    assert gateway.unchanged(text, path)
+    assert not gateway.unchanged(text, "unrelated")
+    for other in (text + "import this\n", text.replace("return 2", "return 0"), text.replace("f" * 64, "0"), text.replace("RULES_SHA256 = ", "RULES_SHA256 = other or ")):
+        assert not gateway.unchanged(other, path)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="closing a stream before a program starts is done differently on Windows")
@@ -241,10 +247,15 @@ def test_a_refusal_stands_when_nobody_listens(repos):
         assert result.returncode == 2
 
 
-def test_paths_match_as_they_do_for_copilot():
-    """One list, `agents.keep_out`, means the same to every hook. So the two scripts must not drift apart."""
-    for name in ("same", "matches"):
-        assert inspect.getsource(getattr(gateway_hook, name)) == inspect.getsource(getattr(copilot_hook, name))
+@pytest.mark.parametrize("program", PROGRAMS)
+def test_keep_out_is_the_same_for_every_client(program, put, profile_of):
+    from test_arbiter import file_event
+
+    repo = put({"LICENSE": "fixture\n"})
+    p = profile_for(profile_of, program, keep_out=json.dumps(KEEP_OUT))
+    for path in ("a/fixture.lock", "LICENSE", "private/LICENSE", "Straße.md"):
+        with pytest.raises(Mistake):
+            agent_request.describe(program, file_event(program, repo.root, path), repo, p)
 
 
 def test_a_script_that_is_gone_refuses_every_call(tmp_path):
@@ -258,18 +269,19 @@ def test_claudes_entry_finds_the_script_without_its_variable(tmp_path, monkeypat
     """Other programs run the entry in `.claude/settings.json` too, and not all of them are known to set CLAUDE_PROJECT_DIR.
     If the script were not found then, every call would be refused. So the entry asks Git where the top of the repo is."""
     root = gateway_in(tmp_path / "repo", "claude")
-    git(root, "init", "-q")
     (root / "deep" / "down").mkdir(parents=True)
     command = gateway.PROGRAMS["claude"].command.replace("python3", shlex.quote(sys.executable), 1)
     protected, plain = (event("claude", root, "Write", {"file_path": str(root / name)}) for name in ("LICENSE", "notes.txt"))
 
     def run(said: bytes, cwd: Path) -> int:
-        return subprocess.run(["sh", "-c", command], input=said, capture_output=True, cwd=cwd).returncode
+        result = subprocess.run(["sh", "-c", command], input=said, capture_output=True, cwd=cwd)
+        assert result.stderr.decode().strip() == approval_hook.WHY  # A missing file also gives 2.
+        return result.returncode
 
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    assert [run(protected, root), run(plain, root), run(protected, root / "deep" / "down")] == [2, 0, 2]  # found through Git, from any folder of the repo
+    assert [run(protected, root), run(plain, root), run(protected, root / "deep" / "down")] == [2, 2, 2]  # found through Git, from any folder of the repo
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
-    assert [run(protected, tmp_path), run(plain, tmp_path)] == [2, 0]  # found through the variable, as Claude Code sets it
+    assert [run(protected, tmp_path), run(plain, tmp_path)] == [2, 2]  # found through the variable, as Claude Code sets it
 
 
 # The gateway's one entry, in a JSON file that the repo's owner may already have.
@@ -281,6 +293,8 @@ def theirs(program: str) -> dict:
     """A file as an owner might keep it: keys before and after `hooks`, hooks of their own, and a letter that is not ASCII."""
     mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "./mine.sh", "statusMessage": "Prüfe"}]}
     hooks = {"Stop": [{"hooks": [{"type": "command", "command": "./done.sh"}]}], gateway.PROGRAMS[program].event: [mine], "disabled": ["an-old-hook"]}
+    if program == "codex":
+        return {"description": "Owner settings", "hooks": hooks}
     return {"$schema": "https://example.com/settings.json", "permissions": {"allow": ["Bash(npm test)"], "deny": []}, "hooks": hooks, "model": "one-of-theirs"}
 
 
@@ -289,13 +303,16 @@ def as_written(data: dict, indent: int = 2) -> bytes:
 
 
 def test_the_entries_are_as_the_vendors_document_them():
-    assert gateway.by_hand("claude") == (
-        '{\n  "hooks": {\n    "PreToolUse": [\n      {\n        "matcher": "*",\n        "hooks": [\n          {\n            "type": "command",\n'
-        '            "command": "python3 -I \\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/hooks/repofiles_gateway.py\\""\n          }\n        ]\n      }\n    ]\n  }\n}\n'
-    )
-    codex = {"type": "command", "command": 'python3 -I "$(git rev-parse --show-toplevel)/.codex/hooks/repofiles_gateway.py"'}
+    claude = {
+        "type": "command",
+        "command": 'root=$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --show-toplevel) && python3 -I "$root/.claude/hooks/repofiles_gateway.py" || exit 2',
+        "timeout": 150,
+        "onFailure": "block",
+    }
+    assert json.loads(gateway.by_hand("claude")) == {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [claude]}]}}
+    codex = {"type": "command", "command": 'root=$(git rev-parse --show-toplevel) && python3 -I "$root/.codex/hooks/repofiles_gateway.py" || exit 2', "timeout": 150, "onFailure": "block"}
     assert json.loads(gateway.by_hand("codex")) == {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [codex]}]}}
-    gemini = {"name": "repofiles-gateway", "type": "command", "command": "python3 -I $GEMINI_PROJECT_DIR/.gemini/hooks/repofiles_gateway.py"}
+    gemini = {"name": "repofiles-gateway", "type": "command", "command": 'root=$(git rev-parse --show-toplevel) && python3 -I "$root/.gemini/hooks/repofiles_gateway.py" || exit 2', "timeout": 150000}
     assert json.loads(gateway.by_hand("gemini")) == {"hooks": {"BeforeTool": [{"matcher": "*", "hooks": [gemini]}]}}
     assert [gateway.PROGRAMS[program].script for program in gateway.PROGRAMS] == [".claude/hooks/repofiles_gateway.py", ".codex/hooks/repofiles_gateway.py", ".gemini/hooks/repofiles_gateway.py"]
 
@@ -354,6 +371,10 @@ def test_the_entry_finds_its_place_in_any_file(program, bare):
     and what was there stays as it was written."""
     event = gateway.PROGRAMS[program].event
     before = bare.replace("EVENT", event)
+    if program == "codex" and "model" in before:
+        with pytest.raises(Mistake, match="top level"):
+            gateway.registered(before, program)
+        before = before.replace('"model"', '"description"').replace(', "permissions": {"allow": ["x"]}', "")
     with_it = gateway.registered(before, program)
     was = json.loads(before)
     hooks = was.get("hooks", {})
@@ -405,7 +426,7 @@ AS_IN_0_3_0 = {
 
 
 def profile_for(profile_of, program: str, write: str = "true", keep_out: str = '["LICENSE", ".github/workflows/"]') -> Profile:
-    return profile_of(f'[agents]\nkeep_out = {keep_out}\n\n[agents.hooks.{program}]\nwrite = {write}\ndeny_tools = ["{WORDS[program]["denied"]}"]\n')
+    return profile_of(f'arbiter = {{ method = "webauthn" }}\n[agents]\nkeep_out = {keep_out}\n\n[agents.hooks.{program}]\nwrite = {write}\ndeny_tools = ["{WORDS[program]["denied"]}"]\n')
 
 
 def do(p: Profile, repo: Repo, **how: bool) -> list[str]:
@@ -430,7 +451,7 @@ def test_a_new_file_holds_the_entry_and_nothing_else(put, profile_of, tmp_path, 
     p = profile_for(profile_of, program)
     assert do(p, repo) == [f"Add {where.script}", f"Add {where.file}"]
     assert (repo.root / where.file).read_bytes() == gateway.by_hand(program).encode()
-    assert (repo.root / where.script).read_bytes() == gateway.script(program, ["LICENSE", ".github/workflows/"], [WORDS[program]["denied"]]).encode()
+    assert (repo.root / where.script).read_bytes() == gateway.guarded(program, p.fingerprint).encode()
     assert do(p, repo) == []  # twice changes nothing
     assert found(p, repo, program).state == "fail"  # new files still need staging
     repo.git("add", "-A")
@@ -439,7 +460,7 @@ def test_a_new_file_holds_the_entry_and_nothing_else(put, profile_of, tmp_path, 
     saved.write_text(pack(p), encoding="utf-8")
     assert found(unpack(saved), repo, program).state == "ok"  # a build server reads the same from a pack
     assert found(profile_for(profile_of, program, keep_out='["other/"]'), repo, program).state == "fail"
-    for kind, what, verdict in [("edit", "LICENSE", PATH), ("edit", "src/main.py", LET), ("denied", "", TOOL)]:  # and the script it wrote judges
+    for kind, what, verdict in [("edit", "LICENSE", PATH), ("edit", "src/main.py", ASK), ("denied", "", TOOL)]:  # and the script it wrote judges
         for tool, args in spellings(program, repo.root, kind, what):
             judged(repo.root, program, event(program, repo.root, tool, args), verdict)
 
@@ -564,6 +585,8 @@ def test_switched_off_a_file_it_made_stays_too(put, profile_of, program):
 @pytest.mark.parametrize("mine", [b"{}\n", b'{\r\n    "model": "theirs"\r\n}\r\n'])
 def test_an_owners_file_keeps_its_line_ends_and_is_never_taken_away(put, profile_of, program, mine):
     where = gateway.PROGRAMS[program]
+    if program == "codex":
+        mine = mine.replace(b'"model"', b'"description"')
     repo = put({where.file: mine})
     assert do(profile_for(profile_of, program), repo) == [f"Add {where.script}", f"Add the repofiles gateway to {where.file}"]
     with_it = (repo.root / where.file).read_bytes()
@@ -585,7 +608,7 @@ def test_a_script_somebody_changed_by_hand_is_left_alone(put, profile_of, progra
     assert do(p, repo)[0] == f"Left {where.script} alone: it isn't as this version of repofiles writes it. To replace it and keep a copy: repofiles apply --force"
     assert script.read_bytes() == changed and found(p, repo, program).state == "fail"
     assert do(p, repo, force=True)[0].startswith(f"Replace {where.script}, keeping yours in ") and changed in [copy.read_bytes() for copy in kept.rglob("*" + gateway.SCRIPT)]
-    assert gateway.unchanged(script.read_text("utf-8"))
+    assert gateway.unchanged(script.read_text("utf-8"), where.script)
 
 
 @EACH
@@ -594,18 +617,18 @@ def test_nothing_is_written_until_a_profile_switches_it_on(put, profile_of, prog
     quiet = profile_of(f'[agents]\nkeep_out = ["LICENSE"]\n[agents.hooks.{program}]\ndeny_tools = ["Bash"]')
     assert do(quiet, repo) == [] and found(quiet, repo, program) is None
     empty = profile_of(f"[agents.hooks.{program}]\nwrite = true")
-    with pytest.raises(Mistake, match="before writing its hook"):
+    with pytest.raises(Mistake, match="webauthn"):
         Setup(empty, repo).steps()
     assert found(empty, repo, program).state == "fail"
     with pytest.raises(Mistake, match="repo-relative paths in agents.keep_out"):
-        Setup(profile_of(f'[agents]\nkeep_out = ["../x"]\n[agents.hooks.{program}]\nwrite = true'), repo).steps()
+        Setup(profile_of(f'arbiter = {{ method = "webauthn" }}\n[agents]\nkeep_out = ["../x"]\n[agents.hooks.{program}]\nwrite = true'), repo).steps()
     assert do(profile_of(f"[agents.hooks.{program}]\nwrite = false"), repo) == []
 
 
 @EACH
 def test_a_starter_file_cannot_take_the_gateways_place(put, profile_of, program):
     repo, where = put({"README.md": "# Project\n"}), gateway.PROGRAMS[program]
-    text = f'[agents]\nkeep_out = ["LICENSE"]\n[agents.hooks.{program}]\nwrite = true\n[files.copy]\n"{where.file}" = "mine"'
+    text = f'arbiter = {{ method = "webauthn" }}\n[agents]\nkeep_out = ["LICENSE"]\n[agents.hooks.{program}]\nwrite = true\n[files.copy]\n"{where.file}" = "mine"'
     with pytest.raises(Mistake, match="for itself"):
         Setup(profile_of(text, files={"files/mine": "{}\n"}), repo).steps()
 
@@ -621,18 +644,42 @@ def test_it_never_writes_behind_a_link(put, profile_of, tmp_path, program):
     assert do(profile_for(profile_of, program, write="false"), repo) == [] and not list((tmp_path / "elsewhere").iterdir())
 
 
-def test_the_copilot_files_are_those_of_0_3_0(profile_of):
-    """Copilot's two files must not change by a byte, whatever else a profile switches on."""
+def test_older_copilot_files_are_not_approval_gateways(profile_of):
     text = '[agents]\nkeep_out = [".github/workflows/", "LICENSE", "*.lock"]\nafter_edit = ["python-syntax", "trailing-whitespace"]\n'
     text += '\n[agents.hooks.copilot]\nwrite = true\ndeny_tools = ["bash", "apply_patch"]\n'
+    with pytest.raises(Mistake, match="webauthn"):
+        copilot_files(profile_of(text))
+    text = 'arbiter = { method = "webauthn" }\n' + text
     alone = copilot_files(profile_of(text, "alone"))
     together = copilot_files(profile_of(text + "".join(f'\n[agents.hooks.{program}]\nwrite = true\ndeny_tools = ["Bash"]\n' for program in gateway.PROGRAMS), "together"))
-    assert together == alone and {name: hashlib.sha256(body.encode()).hexdigest() for name, body in alone.items()} == AS_IN_0_3_0
+    assert together[COPILOT_CONFIG] == alone[COPILOT_CONFIG] and together[COPILOT_SCRIPT] != alone[COPILOT_SCRIPT]
+    assert all(hashlib.sha256(body.encode()).hexdigest() != AS_IN_0_3_0[name] for name, body in alone.items())
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [{"model": "owner"}, {"$schema": "owner"}, {"description": 1}, {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true", "onFailure": "invalid"}]}]}}],
+)
+def test_codex_parser_conflicts_stop_the_whole_plan(put, profile_of, invalid, capsys):
+    where = gateway.PROGRAMS["codex"]
+    original = as_written(invalid)
+    repo = put({where.file: original})
+    p = profile_for(profile_of, "codex")
+    args = ["--repo", str(repo.root)]
+    assert main(["use", "mine", *args]) == 0
+    assert main(["diff", *args]) == 0
+    assert f"Left {where.file} alone" in capsys.readouterr().out
+    assert main(["apply", "--force", *args]) == 2
+    assert main(["doctor", *args]) == 1
+    assert "FAIL  codex:" in capsys.readouterr().out
+    assert found(p, repo, "codex").state == "fail"
+    assert (repo.root / where.file).read_bytes() == original
+    assert not (repo.root / where.script).exists()
 
 
 def test_diff_shows_what_apply_would_do(put, profile_of, folder, capsys):
-    put({"README.md": "# Project\n", ".gemini/settings.json": b'{"theme": "theirs",}\n'})
-    profile_of('[agents]\nkeep_out = ["LICENSE"]\n' + "".join(f"\n[agents.hooks.{program}]\nwrite = true\n" for program in gateway.PROGRAMS))
+    repo = put({"README.md": "# Project\n", ".gemini/settings.json": b'{"theme": "theirs",}\n'})
+    p = profile_of('arbiter = { method = "webauthn" }\n[agents]\nkeep_out = ["LICENSE"]\n' + "".join(f"\n[agents.hooks.{program}]\nwrite = true\n" for program in gateway.PROGRAMS))
     assert main(["use", "mine", "--repo", str(folder)]) == 0
     capsys.readouterr()
     assert main(["diff", "--repo", str(folder)]) == 0
@@ -640,9 +687,12 @@ def test_diff_shows_what_apply_would_do(put, profile_of, folder, capsys):
     assert all(f"  Add {where.script}\n" in out for where in gateway.PROGRAMS.values()) and "  Add .claude/settings.json\n" in out and "  Add .codex/hooks.json\n" in out
     assert "- Left .gemini/settings.json alone: it isn't plain JSON, at line 1, column " in out and '"name": "repofiles-gateway"' in out and "5 to do" in out
     assert not (folder / ".claude").exists() and not (folder / ".codex").exists() and not (folder / ".gemini" / "hooks").exists()
-    assert main(["apply", "--repo", str(folder)]) == 0 and (folder / ".gemini" / "settings.json").read_bytes() == b'{"theme": "theirs",}\n'
+    assert main(["apply", "--repo", str(folder)]) == 2 and (folder / ".gemini" / "settings.json").read_bytes() == b'{"theme": "theirs",}\n'
     (folder / ".gemini" / "settings.json").write_bytes(b'{"theme": "theirs"}\n')
-    assert main(["apply", "--repo", str(folder)]) == 0 and "Add the repofiles gateway to .gemini/settings.json" in capsys.readouterr().out
+    assert main(["apply", "--repo", str(folder)]) == 2
+    assert not (folder / ".claude").exists() and not (folder / ".codex").exists() and not (folder / ".gemini" / "hooks").exists()
+    assert "Add the repofiles gateway to .gemini/settings.json" in do(p, repo)
+    capsys.readouterr()
     git(folder, "add", "-A")
     assert main(["check", "--repo", str(folder), "--json"]) == 0
     states = {r["name"]: r["state"] for r in json.loads(capsys.readouterr().out)}

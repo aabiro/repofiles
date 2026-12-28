@@ -12,8 +12,8 @@ repofiles reads settings from profiles in `~/.repofiles` and checks or sets up a
 | `apply.py` | Plans and applies changes to a repository, including backups |
 | `safeio.py` | Validates ordinary file targets and prepares replacement bytes before switching files |
 | `gateway.py` | For Claude Code, Codex and Gemini CLI: the hook's script, and its one entry in a JSON file the owner may already have |
-| `gateway_hook.py`, `copilot_hook.py` | Standard scripts copied into a repo. They run there without repofiles |
-| `approval_hook.py`, `agent_request.py` | Optional guarded scripts call the installed CLI library and check the profile fingerprint and file targets |
+| `gateway_hook.py`, `copilot_hook.py` | Shared path matching, input parsing and Copilot feedback. These modules cannot grant approval |
+| `approval_hook.py`, `agent_request.py` | The only generated agent gateway. Checks the selected profile, script, registration and targets, then requests one-use approval |
 | `arbiter.py` | Prepares one request, verifies the assertion and checks the action again |
 | `approver.py`, `approval.html` | One local listener and a browser page for the owner |
 | `passkey.py` | Enrollment and WebAuthn verification through the optional dependency |

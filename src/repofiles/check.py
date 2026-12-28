@@ -360,9 +360,9 @@ def _gateway(p: Profile, repo: Repo, files: list[str], name: str) -> tuple | Non
         return ("fail", str(error))
     try:
         now = gateway.read(repo.root / file)
-        settled = gateway.registered(now, name, bool(p.get("arbiter"))) == now
+        settled = gateway.registered(now, name) == now
     except Mistake as why:
-        return ("fail", f"{file} {why}. To switch the gateway on, put this in it yourself:\n{gateway.by_hand(name, bool(p.get('arbiter'))).rstrip()}")
+        return ("fail", f"{file} {why}. To switch the gateway on, put this in it yourself:\n{gateway.by_hand(name).rstrip()}")
     right = {script: read(repo, script).replace("\r\n", "\n") == text, file: settled}
     return verdict([f for f, good in right.items() if f not in files or not good], f"The {program.title} gateway is missing from Git or out of date")
 

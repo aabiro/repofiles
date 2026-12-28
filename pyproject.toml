@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "repofiles"
-description = "Dotfiles set up your computer. Repofiles set up your repos, and tell your AI agents the rules."
+description = "Dotfiles for your Git repos. Manage settings, checks and instructions for coding agents with one reusable profile."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -35,7 +35,7 @@ include = ["src", "tests", "docs", "README.md", "LICENSE", "CHANGELOG.md"]
 [tool.ruff]
 line-length = 200
 [tool.ruff.per-file-target-version]
-"src/repofiles/gateway_hook.py" = "py39" # it is copied into other repos, where an older Python may run it
+"src/repofiles/gateway_hook.py" = "py39" # retain the syntax check on the shared path matcher
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "RUF100"]

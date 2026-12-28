@@ -23,7 +23,7 @@ def inputs(program: str, event: dict) -> tuple[str, object, list[str]]:
     if not isinstance(tool, str) or not tool:
         raise Mistake(REFUSED)
     if copilot and isinstance(data, str) and not data.lstrip().startswith("*** Begin Patch"):
-        data = passkey.unique(data.encode())
+        data = json.loads(data) if tool == "apply_patch" and data.lstrip().startswith('"') else passkey.unique(data.encode())
     if tool == "apply_patch" and program in {"codex", "copilot"}:
         if program == "codex":
             if not isinstance(data, dict) or set(data) != {"command"} or not isinstance(data["command"], str):
@@ -49,7 +49,11 @@ def inputs(program: str, event: dict) -> tuple[str, object, list[str]]:
 
 def describe(program: str, event: dict, repo: Repo, p: Profile) -> dict:
     choices = apply.hook_for(p, program)
-    tool, data, names = inputs(program, event)
+    apply.require_arbiter(p, program)
+    try:
+        tool, data, names = inputs(program, event)
+    except ValueError:
+        raise Mistake(REFUSED) from None
     if choices.get("write") is not True or tool in choices.get("deny_tools", []):
         raise Mistake(REFUSED)
     protected = CONTROL + apply.keep_out(p, program)
@@ -76,6 +80,19 @@ def describe(program: str, event: dict, repo: Repo, p: Profile) -> dict:
     return {"program": program, "tool": tool, "files": targets, "cwd": str(cwd), "input": data, "event_sha256": passkey.fingerprint(passkey.canonical(event))}
 
 
+def installed(program: str, root: Path, script: Path, p: Profile) -> None:
+    """Check both halves of this installation before the request and again after verification."""
+    copilot = program == "copilot"
+    name = apply.COPILOT_SCRIPT if copilot else gateway.PROGRAMS[program].script
+    if safeio.local(root, name) != script.absolute() or script.read_text("utf-8") != gateway.guarded(program, p.fingerprint):
+        raise Mistake(REFUSED)
+    config = apply.COPILOT_CONFIG if copilot else gateway.PROGRAMS[program].file
+    now = safeio.local(root, config).read_text("utf-8")
+    expected = apply.copilot_files(p).get(config) if copilot else gateway.registered(now, program)
+    if now != expected:
+        raise Mistake(REFUSED)
+
+
 def authorize(program: str, expected: str, script: Path, before: bool) -> None:
     root = script.resolve().parents[2]
     repo = Repo(root)
@@ -84,17 +101,24 @@ def authorize(program: str, expected: str, script: Path, before: bool) -> None:
     p = profile.load(repo.names())
     if not profile.trusted(p) or p.get("arbiter") != passkey.METHOD or p.fingerprint != expected:
         raise Mistake(REFUSED)
-    name = apply.COPILOT_SCRIPT if program == "copilot" else gateway.PROGRAMS[program].script
-    if safeio.local(root, name) != script.absolute() or script.read_text("utf-8") != gateway.guarded(program, p.fingerprint):
-        raise Mistake(REFUSED)
     raw = sys.stdin.buffer.read(arbiter.MAXIMUM + 1)
     if len(raw) > arbiter.MAXIMUM:
         raise Mistake(REFUSED)
     event = passkey.unique(raw)
+
+    def request() -> dict:
+        installed(program, root, script, p)
+        return describe(program, event, repo, p)
+
     if not before:
-        if program != "copilot":
+        if program != "copilot" or not isinstance(event.get("toolResult"), dict):
             raise Mistake(REFUSED)
-        describe(program, event, repo, p)
-        print(json.dumps(copilot_hook.handle(event, {"after_edit": p.get("agents.after_edit", [])}, root, False)))
+        installed(program, root, script, p)
+        try:
+            details = describe(program, event, repo, p)
+            feedback = copilot_hook.after_edit(details["tool"], details["input"], details["files"], root, p.get("agents.after_edit", []))
+        except (Mistake, OSError, ValueError):
+            feedback = {}  # A completed operation with an unsupported target gets no feedback.
+        print(json.dumps(feedback))
         return
-    arbiter.approve(p, repo, "Agent file operation", lambda: describe(program, event, repo, p))
+    arbiter.approve(p, repo, "Agent file operation", request)
